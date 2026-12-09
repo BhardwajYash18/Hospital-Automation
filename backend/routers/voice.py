@@ -8,8 +8,11 @@ from datetime import datetime, timezone
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from pydantic import BaseModel
+import requests
 
 from auth import require_permission
+from config import settings
 from database import get_db
 from schemas import (
     OrderTrackerOutput,
@@ -39,6 +42,67 @@ from services.prompts import (
 )
 
 router = APIRouter(prefix="/api/v1/voice", tags=["Voice + Text"])
+
+
+class LiveTranscriptOutput(BaseModel):
+    transcript: str
+
+
+@router.post("/transcribe")
+def voice_transcribe(
+    audio_file: Annotated[UploadFile | None, File()] = None,
+    file: Annotated[UploadFile | None, File()] = None,
+    user: UserInfo = Depends(require_permission("voice")),
+) -> dict[str, str]:
+    """Transcribe short live dictation clip via DGX_VOICE_URL (Whisper LoRA) or Gemini fallback."""
+    upload = audio_file or file
+    if upload is None:
+        raise_api_error(400, "MEDIA_REQUIRED", "Provide 'audio_file' or 'file' to transcribe.", field="audio_file")
+
+    with resolve_media_input(
+        upload=upload,
+        allowed_mimes=AUDIO_MIME_TYPES,
+        ext_map=AUDIO_EXT_MIME,
+        max_bytes=MAX_AUDIO_BYTES,
+        field_name="audio_file",
+        required=True,
+        persist=False,
+    ) as (media_path, mime_type, _):
+        assert media_path is not None and mime_type is not None
+        if settings.dgx_voice_url:
+            try:
+                with media_path.open("rb") as f:
+                    resp = requests.post(
+                        settings.dgx_voice_url,
+                        files={"file": (media_path.name, f, mime_type)},
+                        timeout=20,
+                    )
+                if resp.ok:
+                    data = resp.json()
+                    return {
+                        "transcript": str(data.get("transcript", "")).strip(),
+                        "model": str(data.get("model", "whisper-small-hospiq-lora")),
+                    }
+            except Exception:
+                # Fall back to Gemini structured transcription if local Whisper server is offline
+                pass
+
+        try:
+            output = run_structured_inference(
+                modality="voice",
+                task="transcribe",
+                system_instruction=(
+                    "Transcribe the clinical speech audio verbatim into plain text. "
+                    "Return strictly valid JSON with a single 'transcript' string field."
+                ),
+                prompt_text=f"Speaker Role: {user.role}. Transcribe the audio accurately.",
+                schema_cls=LiveTranscriptOutput,
+                file_path=media_path,
+                mime_type=mime_type,
+            )
+            return {"transcript": output.transcript.strip(), "model": settings.gemini_model}
+        except GeminiServiceError as exc:
+            raise_api_error(exc.status_code, exc.code, exc.message)
 
 
 @router.get("/logs")

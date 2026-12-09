@@ -22,6 +22,7 @@ class Settings:
         self.gemini_api_key: str = os.getenv("GEMINI_API_KEY", "").strip()
         self.gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite"
         self.dgx_base_url: str = os.getenv("DGX_BASE_URL", "http://localhost:9000").strip()
+        self.dgx_voice_url: str = os.getenv("DGX_VOICE_URL", "").strip()
         self.database_url: str = os.getenv("DATABASE_URL", "sqlite:///./hospiq.db").strip()
         self.upload_dir: str = os.getenv("UPLOAD_DIR", "./uploads").strip()
         self.auth_secret: str = os.getenv("HOSPIQ_AUTH_SECRET", "hospiq-synthetic-dev-secret").strip()

@@ -83,6 +83,12 @@ export function fetchOpdCounterLogs(): Promise<{ opd_counter_logs: OpdCounterLog
 }
 
 // Voice + Text
+export function transcribeLiveVoice(audioFile: File): Promise<{ transcript: string; model: string }> {
+  const form = new FormData();
+  form.append("audio_file", audioFile);
+  return apiPostForm<{ transcript: string; model: string }>("/voice/transcribe", form);
+}
+
 export function runVoiceAsk(params: { question: string; audioFile?: File | null; ward?: string }) {
   const form = new FormData();
   form.append("question", params.question);

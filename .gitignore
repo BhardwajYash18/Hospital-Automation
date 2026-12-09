@@ -42,3 +42,6 @@ Thumbs.db
 .vscode/
 .idea/
 *.log
+
+models/
+voice_venv/
