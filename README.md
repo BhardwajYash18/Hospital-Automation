@@ -85,7 +85,7 @@ Verify API health & Swagger docs:
 - Swagger UI: `http://localhost:8000/docs`
 
 ### 3. Frontend Setup & Single-Command Dev Startup (`/frontend`)
-Running `npm run dev` inside `/frontend` automatically starts the FastAPI backend on `127.0.0.1:8000` (using `backend/venv`) alongside Vite on `http://localhost:5173` with `/api` proxying:
+Running `npm run dev` inside `/frontend` automatically starts the FastAPI backend on `127.0.0.1:8000` (using `backend/venv`), activates `voice_server.py` on `127.0.0.1:8001` (using `voice_venv` when present), and launches Vite on `http://localhost:5173` with `/api` proxying:
 ```powershell
 cd frontend
 npm install

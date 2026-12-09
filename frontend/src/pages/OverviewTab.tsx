@@ -124,7 +124,7 @@ export default function OverviewTab({
             type="button"
             onClick={handleSeed}
             disabled={seeding}
-            className="inline-flex items-center gap-2 rounded-lg bg-sky-600 px-3.5 py-2 text-sm font-semibold text-white shadow-sm hover:bg-sky-700 disabled:opacity-50"
+            className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-3.5 py-2 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
           >
             <Database className="h-4 w-4" />
             {seeding ? "Loading..." : "Load Sample Data"}
@@ -136,25 +136,25 @@ export default function OverviewTab({
 
       {/* KPI Strip */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p className="text-xs font-semibold uppercase text-slate-500">Total Events</p>
-          <p className="mt-1.5 text-2xl font-bold text-slate-900">{kpis?.total_events ?? 0}</p>
+        <div className="rounded-xl border border-neutral-300 bg-white p-4">
+          <p className="text-xs font-semibold uppercase text-neutral-600">Total Events</p>
+          <p className="mt-1.5 text-2xl font-bold text-black">{kpis?.total_events ?? 0}</p>
         </div>
-        <div className="rounded-xl border border-amber-200 bg-white p-4 shadow-sm">
-          <p className="text-xs font-semibold uppercase text-amber-700">Pending Review</p>
-          <p className="mt-1.5 text-2xl font-bold text-amber-700">{kpis?.pending_events ?? 0}</p>
+        <div className="rounded-xl border border-blue-300 bg-blue-50 p-4">
+          <p className="text-xs font-semibold uppercase text-blue-900">Pending Review</p>
+          <p className="mt-1.5 text-2xl font-bold text-blue-900">{kpis?.pending_events ?? 0}</p>
         </div>
-        <div className="rounded-xl border border-red-200 bg-white p-4 shadow-sm">
-          <p className="text-xs font-semibold uppercase text-red-700">Open Alerts</p>
-          <p className="mt-1.5 text-2xl font-bold text-red-700">{kpis?.pending_alerts ?? 0}</p>
+        <div className="rounded-xl border-2 border-black bg-white p-4">
+          <p className="text-xs font-semibold uppercase text-black">Open Alerts</p>
+          <p className="mt-1.5 text-2xl font-bold text-black">{kpis?.pending_alerts ?? 0}</p>
         </div>
-        <div className="rounded-xl border border-sky-200 bg-white p-4 shadow-sm">
-          <p className="text-xs font-semibold uppercase text-sky-700">Open Tasks</p>
-          <p className="mt-1.5 text-2xl font-bold text-sky-700">{kpis?.pending_tasks ?? 0}</p>
+        <div className="rounded-xl border border-blue-300 bg-white p-4">
+          <p className="text-xs font-semibold uppercase text-blue-700">Open Tasks</p>
+          <p className="mt-1.5 text-2xl font-bold text-blue-700">{kpis?.pending_tasks ?? 0}</p>
         </div>
-        <div className="rounded-xl border border-emerald-200 bg-white p-4 shadow-sm">
-          <p className="text-xs font-semibold uppercase text-emerald-700">Available Beds</p>
-          <p className="mt-1.5 text-2xl font-bold text-emerald-700">{kpis?.available_beds ?? 0}</p>
+        <div className="rounded-xl border border-blue-700 bg-blue-700 p-4">
+          <p className="text-xs font-semibold uppercase text-blue-100">Available Beds</p>
+          <p className="mt-1.5 text-2xl font-bold text-white">{kpis?.available_beds ?? 0}</p>
         </div>
       </div>
 
@@ -171,11 +171,11 @@ export default function OverviewTab({
               const st = getSeverityStyle(al.severity);
               const ModIcon = MODALITY_ICONS[al.module] || Mic;
               return (
-                <div key={al.id} className={`rounded-xl border p-4 shadow-sm ${st.card}`}>
+                <div key={al.id} className={`rounded-xl border p-4 ${st.card}`}>
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
                       <SeverityBadge severity={al.severity} showSubLabel />
-                      <span className="inline-flex items-center gap-1 rounded bg-white/80 px-2 py-0.5 text-xs font-medium text-slate-700 border border-slate-200 capitalize">
+                      <span className="inline-flex items-center gap-1 rounded bg-white px-2 py-0.5 text-xs font-medium text-neutral-800 border border-neutral-300 capitalize">
                         <ModIcon className="h-3.5 w-3.5" />
                         {al.module}
                       </span>
@@ -187,7 +187,7 @@ export default function OverviewTab({
                         type="button"
                         disabled={verifyingId === al.id}
                         onClick={() => handleVerifyAlert(al.id)}
-                        className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-3 py-1 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
                       >
                         <CheckCircle2 className="h-3.5 w-3.5" />
                         {verifyingId === al.id ? "Verifying..." : "Approve / Verify"}
@@ -195,9 +195,9 @@ export default function OverviewTab({
                     )}
                   </div>
 
-                  <h4 className="mt-2 text-sm font-bold text-slate-900">{al.title}</h4>
-                  <p className="mt-1 text-xs text-slate-700">{al.details}</p>
-                  <p className="mt-2 rounded bg-white/80 px-2.5 py-1 font-mono text-[11px] text-slate-700 border border-slate-200/70">
+                  <h4 className="mt-2 text-sm font-bold text-black">{al.title}</h4>
+                  <p className="mt-1 text-xs text-neutral-700">{al.details}</p>
+                  <p className="mt-2 rounded bg-neutral-100 px-2.5 py-1 font-mono text-[11px] text-neutral-800 border border-neutral-300">
                     Evidence: {al.evidence_ref}
                   </p>
                 </div>
@@ -241,11 +241,11 @@ export default function OverviewTab({
                 return (
                   <div
                     key={ev.id}
-                    className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm space-y-1.5"
+                    className="rounded-xl border border-neutral-300 bg-white p-3.5 space-y-1.5"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
-                        <span className="inline-flex items-center gap-1 rounded bg-sky-50 px-2 py-0.5 text-xs font-semibold text-sky-800 border border-sky-200 capitalize">
+                        <span className="inline-flex items-center gap-1 rounded bg-blue-50 px-2 py-0.5 text-xs font-semibold text-blue-900 border border-blue-200 capitalize">
                           <Icon className="h-3.5 w-3.5" />
                           {ev.source_type}
                         </span>

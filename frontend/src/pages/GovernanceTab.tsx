@@ -126,10 +126,10 @@ export default function GovernanceTab({
           <div className="lg:col-span-6 space-y-4">
             <form
               onSubmit={handleRunCorrelation}
-              className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm space-y-3"
+              className="rounded-xl border border-neutral-300 bg-white p-4 space-y-3"
             >
-              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                <GitCompare className="h-4 w-4 text-sky-600" />
+              <h3 className="text-sm font-bold text-black flex items-center gap-1.5">
+                <GitCompare className="h-4 w-4 text-blue-700" />
                 Run Cross-Source Correlation
               </h3>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -162,7 +162,7 @@ export default function GovernanceTab({
               <button
                 type="submit"
                 disabled={runningCorr}
-                className="w-full rounded-lg bg-sky-600 px-3 py-2 text-xs font-semibold text-white hover:bg-sky-700 disabled:opacity-50"
+                className="w-full rounded-lg bg-blue-700 px-3 py-2 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
               >
                 {runningCorr ? "Correlating via AI..." : "Run Correlation Check"}
               </button>
@@ -170,11 +170,11 @@ export default function GovernanceTab({
 
             <div className="space-y-3">
               {correlations.map((c) => (
-                <div key={c.id} className={`rounded-xl border p-4 shadow-sm space-y-2 ${getSeverityStyle(c.severity).card}`}>
+                <div key={c.id} className={`rounded-xl border p-4 space-y-2 ${getSeverityStyle(c.severity).card}`}>
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <SeverityBadge severity={c.severity} />
-                      <span className="font-mono text-xs font-semibold text-slate-700">{c.correlation_type}</span>
+                      <span className="font-mono text-xs font-semibold text-neutral-800">{c.correlation_type}</span>
                       <VerificationPill status={c.verification_status} />
                     </div>
                     {c.verification_status === "pending_review" && (
@@ -186,7 +186,7 @@ export default function GovernanceTab({
                             await loadAll();
                             onMutated();
                           }}
-                          className="inline-flex items-center gap-1 rounded bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700"
+                          className="inline-flex items-center gap-1 rounded bg-blue-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-blue-800"
                         >
                           <CheckCircle2 className="h-3 w-3" /> Verify
                         </button>
@@ -197,15 +197,15 @@ export default function GovernanceTab({
                             await loadAll();
                             onMutated();
                           }}
-                          className="inline-flex items-center gap-1 rounded bg-slate-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-slate-800"
+                          className="inline-flex items-center gap-1 rounded bg-black px-2.5 py-1 text-xs font-semibold text-white hover:bg-neutral-800"
                         >
                           <XCircle className="h-3 w-3" /> Reject
                         </button>
                       </div>
                     )}
                   </div>
-                  <p className="text-xs text-slate-800">{c.finding}</p>
-                  <p className="rounded bg-white/80 px-2 py-1 font-mono text-[11px] text-slate-600">
+                  <p className="text-xs text-black">{c.finding}</p>
+                  <p className="rounded bg-neutral-100 border border-neutral-300 px-2 py-1 font-mono text-[11px] text-neutral-700">
                     Evidence: {c.evidence_ref} · Events: {c.related_event_ids.join(", ")}
                   </p>
                 </div>
@@ -217,10 +217,10 @@ export default function GovernanceTab({
           <div className="lg:col-span-6 space-y-4">
             <form
               onSubmit={handleCreateTask}
-              className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm space-y-2.5"
+              className="rounded-xl border border-neutral-300 bg-white p-4 space-y-2.5"
             >
-              <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-                <PlusCircle className="h-4 w-4 text-sky-600" />
+              <h3 className="text-sm font-bold text-black flex items-center gap-1.5">
+                <PlusCircle className="h-4 w-4 text-blue-700" />
                 Create Draft Operational Task
               </h3>
               <input
@@ -259,7 +259,7 @@ export default function GovernanceTab({
               </div>
               <button
                 type="submit"
-                className="w-full rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+                className="w-full rounded-lg bg-black px-3 py-2 text-xs font-semibold text-white hover:bg-neutral-800"
               >
                 Create Draft Task (pending_review)
               </button>
@@ -267,19 +267,19 @@ export default function GovernanceTab({
 
             <div className="space-y-2.5">
               {tasks.map((t) => (
-                <div key={t.id} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm space-y-2">
+                <div key={t.id} className="rounded-xl border border-neutral-300 bg-white p-4 space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <ClipboardList className="h-4 w-4 text-sky-600" />
-                      <span className="text-sm font-bold text-slate-900">{t.title}</span>
+                      <ClipboardList className="h-4 w-4 text-blue-700" />
+                      <span className="text-sm font-bold text-black">{t.title}</span>
                     </div>
                     <div className="flex items-center gap-1.5">
-                      <span className="rounded bg-slate-100 px-2 py-0.5 text-[11px] font-bold">{t.priority}</span>
+                      <span className="rounded bg-neutral-100 border border-neutral-300 px-2 py-0.5 text-[11px] font-bold">{t.priority}</span>
                       <VerificationPill status={t.approval_status} />
                     </div>
                   </div>
-                  <p className="text-xs text-slate-600">{t.description}</p>
-                  <p className="font-mono text-[11px] text-slate-500">
+                  <p className="text-xs text-neutral-700">{t.description}</p>
+                  <p className="font-mono text-[11px] text-neutral-600">
                     {t.department} · Assigned: {t.assigned_role} · Ref: {t.evidence_ref}
                   </p>
                   <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -291,7 +291,7 @@ export default function GovernanceTab({
                           await loadAll();
                           onMutated();
                         }}
-                        className="rounded bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700"
+                        className="rounded bg-blue-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-blue-800"
                       >
                         Approve / Verify
                       </button>
@@ -304,12 +304,12 @@ export default function GovernanceTab({
                           await loadAll();
                           onMutated();
                         }}
-                        className="rounded border border-slate-300 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                        className="rounded border border-neutral-300 px-2.5 py-1 text-xs font-semibold text-black hover:bg-neutral-100"
                       >
                         Mark Completed
                       </button>
                     ) : (
-                      <span className="text-xs font-semibold text-emerald-700">✓ Completed</span>
+                      <span className="text-xs font-semibold text-blue-800">✓ Completed</span>
                     )}
                   </div>
                 </div>
@@ -321,14 +321,14 @@ export default function GovernanceTab({
 
       {/* Admin Audit Logs Viewer */}
       {activeRole === "Admin" && (
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-3">
-          <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-            <Shield className="h-4 w-4 text-sky-600" />
+        <div className="rounded-xl border border-neutral-300 bg-white p-5 space-y-3">
+          <h3 className="text-sm font-bold text-black flex items-center gap-2">
+            <Shield className="h-4 w-4 text-blue-700" />
             Admin System RBAC &amp; Audit Logs
           </h3>
           <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-200 text-xs">
-              <thead className="bg-slate-50">
+            <table className="min-w-full divide-y divide-neutral-300 text-xs">
+              <thead className="bg-neutral-100">
                 <tr>
                   <th className="px-3 py-2 text-left">Timestamp</th>
                   <th className="px-3 py-2 text-left">Role</th>
@@ -337,14 +337,14 @@ export default function GovernanceTab({
                   <th className="px-3 py-2 text-left">Notes</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-neutral-200">
                 {auditLogs.map((a) => (
                   <tr key={a.id}>
-                    <td className="px-3 py-2 font-mono text-slate-500">{a.created_at}</td>
+                    <td className="px-3 py-2 font-mono text-neutral-600">{a.created_at}</td>
                     <td className="px-3 py-2 font-semibold">{a.user_role}</td>
-                    <td className="px-3 py-2 font-mono text-sky-700">{a.action}</td>
+                    <td className="px-3 py-2 font-mono text-blue-800">{a.action}</td>
                     <td className="px-3 py-2 font-mono">{a.target_type}:{a.target_id}</td>
-                    <td className="px-3 py-2 text-slate-600">{a.notes || "—"}</td>
+                    <td className="px-3 py-2 text-neutral-700">{a.notes || "—"}</td>
                   </tr>
                 ))}
               </tbody>

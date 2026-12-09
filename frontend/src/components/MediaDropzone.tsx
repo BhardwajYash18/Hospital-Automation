@@ -26,7 +26,7 @@ export default function MediaDropzone({
 
   return (
     <div className="space-y-3">
-      <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-slate-300 bg-slate-50/70 px-4 py-5 text-center transition hover:border-sky-400 hover:bg-sky-50/40">
+      <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-neutral-300 bg-white px-4 py-5 text-center transition hover:border-blue-700 hover:bg-blue-50">
         <Upload className="h-6 w-6 text-slate-500" />
         <span className="mt-2 text-sm font-medium text-slate-700">
           {file ? `Selected: ${file.name}` : `Click to upload ${mediaType} file`}

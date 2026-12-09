@@ -6,20 +6,20 @@ const SEVERITY_STYLES: Record<
   { badge: string; card: string; label: string; Icon: typeof AlertOctagon }
 > = {
   Red: {
-    badge: "bg-red-100 text-red-800 border-red-300",
-    card: "bg-red-50/70 border-red-300",
+    badge: "bg-black text-white border-black",
+    card: "bg-white border-black border-2",
     label: "Critical",
     Icon: AlertOctagon,
   },
   Amber: {
-    badge: "bg-amber-100 text-amber-800 border-amber-300",
-    card: "bg-amber-50/70 border-amber-300",
+    badge: "bg-blue-100 text-blue-900 border-blue-400",
+    card: "bg-blue-50 border-blue-300",
     label: "Warning",
     Icon: AlertTriangle,
   },
   Green: {
-    badge: "bg-emerald-100 text-emerald-800 border-emerald-300",
-    card: "bg-emerald-50/70 border-emerald-300",
+    badge: "bg-blue-700 text-white border-blue-700",
+    card: "bg-white border-blue-300",
     label: "Verified Match",
     Icon: CheckCircle2,
   },
@@ -63,10 +63,10 @@ export function VerificationPill({ status }: { status: ApprovalStatus | string }
   const isVerified = status === "verified";
   const isRejected = status === "rejected";
   const cls = isVerified
-    ? "bg-emerald-100 text-emerald-800 border-emerald-300"
+    ? "bg-blue-700 text-white border-blue-700"
     : isRejected
-      ? "bg-red-100 text-red-800 border-red-300"
-      : "bg-amber-100 text-amber-800 border-amber-300";
+      ? "bg-black text-white border-black"
+      : "bg-white text-black border-black";
   return (
     <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${cls}`}>
       {isVerified ? <CheckCircle2 className="h-3 w-3" /> : <Clock className="h-3 w-3" />}

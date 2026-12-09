@@ -39,6 +39,7 @@ from services.prompts import (
     VOICE_HANDOFF_SYSTEM_PROMPT,
     VOICE_ORDER_TRACKER_SYSTEM_PROMPT,
     VOICE_QUERY_SYSTEM_PROMPT,
+    VOICE_UPLOADED_AUDIO_QUERY_PROMPT,
 )
 
 router = APIRouter(prefix="/api/v1/voice", tags=["Voice + Text"])
@@ -137,71 +138,159 @@ def list_voice_logs(
     return {"voice_logs": items}
 
 
+def _should_use_uploaded_only(scope: str, has_audio: bool, question: str) -> bool:
+    normalized = (scope or "auto").strip().lower()
+    if normalized not in {"auto", "uploaded_only", "all_logs"}:
+        raise_api_error(
+            400,
+            "INVALID_SCOPE",
+            "scope must be one of 'auto', 'uploaded_only', or 'all_logs'.",
+            field="scope",
+        )
+    if normalized == "uploaded_only":
+        if not has_audio:
+            raise_api_error(
+                400,
+                "MEDIA_REQUIRED",
+                "Provide an uploaded audio file when scope is 'uploaded_only'.",
+                field="audio_file",
+            )
+        return True
+    if normalized == "all_logs":
+        return False
+
+    if not has_audio:
+        return False
+    q_lower = question.lower()
+    explicit_db_keywords = ("all logs", "shift logs", "database", "sqlite")
+    return not any(kw in q_lower for kw in explicit_db_keywords)
+
+
+def _transcribe_with_whisper_if_available(media_path, mime_type: str) -> str | None:
+    if not settings.dgx_voice_url:
+        return None
+    try:
+        with media_path.open("rb") as f:
+            resp = requests.post(
+                settings.dgx_voice_url,
+                files={"file": (media_path.name, f, mime_type)},
+                timeout=20,
+            )
+        if resp.ok:
+            text = str(resp.json().get("transcript", "")).strip()
+            return text or None
+    except Exception:
+        return None
+    return None
+
+
 @router.post("/ask", response_model=VoiceQueryResponse)
+@router.post("/query", response_model=VoiceQueryResponse)
 def voice_ask(
     question: Annotated[str, Form(...)],
     audio_file: Annotated[UploadFile | None, File()] = None,
+    file: Annotated[UploadFile | None, File()] = None,
     ward: Annotated[str | None, Form()] = None,
+    scope: Annotated[str, Form()] = "auto",
     conn: sqlite3.Connection = Depends(get_db),
     user: UserInfo = Depends(require_permission("voice")),
 ) -> VoiceQueryResponse:
-    """Shift & Triage Query Bot: Q&A across voice_logs, patient_orders, and optional audio."""
-    if ward:
-        logs = conn.execute(
-            "SELECT id, shift, recorded_at, ward, call_type, transcript FROM voice_logs WHERE ward LIKE ? ORDER BY id DESC LIMIT 10",
-            (f"%{ward}%",),
-        ).fetchall()
-        orders = conn.execute(
-            "SELECT order_code, patient_ref, ward, order_items, status, priority FROM patient_orders WHERE ward LIKE ? ORDER BY id DESC LIMIT 10",
-            (f"%{ward}%",),
-        ).fetchall()
-    else:
-        logs = conn.execute(
-            "SELECT id, shift, recorded_at, ward, call_type, transcript FROM voice_logs ORDER BY id DESC LIMIT 10"
-        ).fetchall()
-        orders = conn.execute(
-            "SELECT order_code, patient_ref, ward, order_items, status, priority FROM patient_orders ORDER BY id DESC LIMIT 10"
-        ).fetchall()
-
-    context = {
-        "voice_logs": [dict(r) for r in logs],
-        "patient_orders": [dict(r) for r in orders],
-    }
-    prompt = (
-        f"Staff Question: {question}\n"
-        f"Ward Filter: {ward or 'All Wards'}\n"
-        f"SQLite Context:\n{json.dumps(context, indent=2)}"
-    )
+    """Shift & Triage Query Bot: answers over uploaded audio only or SQLite voice_logs."""
+    upload = audio_file or file
+    uploaded_only = _should_use_uploaded_only(scope, upload is not None, question)
 
     with resolve_media_input(
-        upload=audio_file,
+        upload=upload,
         allowed_mimes=AUDIO_MIME_TYPES,
         ext_map=AUDIO_EXT_MIME,
         max_bytes=MAX_AUDIO_BYTES,
         field_name="audio_file",
-        required=False,
+        required=uploaded_only,
         persist=False,
     ) as (media_path, mime_type, _):
-        try:
-            result = run_structured_inference(
-                modality="voice",
-                task="ask",
-                system_instruction=VOICE_QUERY_SYSTEM_PROMPT,
-                prompt_text=prompt,
-                schema_cls=VoiceQueryResponse,
-                file_path=media_path,
-                mime_type=mime_type,
+        if uploaded_only:
+            assert media_path is not None and mime_type is not None
+            whisper_transcript = _transcribe_with_whisper_if_available(media_path, mime_type)
+            if whisper_transcript:
+                prompt = (
+                    f"Staff Question: {question}\n"
+                    f"Uploaded Audio Transcript:\n\"\"\"\n{whisper_transcript}\n\"\"\""
+                )
+                infer_file_path = None
+                infer_mime = None
+            else:
+                prompt = (
+                    f"Staff Question: {question}\n"
+                    "Answer strictly from the attached Uploaded Audio clip."
+                )
+                infer_file_path = media_path
+                infer_mime = mime_type
+
+            try:
+                result = run_structured_inference(
+                    modality="voice",
+                    task="ask",
+                    system_instruction=VOICE_UPLOADED_AUDIO_QUERY_PROMPT,
+                    prompt_text=prompt,
+                    schema_cls=VoiceQueryResponse,
+                    file_path=infer_file_path,
+                    mime_type=infer_mime,
+                )
+            except GeminiServiceError as exc:
+                raise_api_error(exc.status_code, exc.code, exc.message)
+
+            result.cited_logs = []
+            result.citations = []
+        else:
+            if ward:
+                logs = conn.execute(
+                    "SELECT id, shift, recorded_at, ward, call_type, transcript FROM voice_logs WHERE ward LIKE ? ORDER BY id DESC LIMIT 10",
+                    (f"%{ward}%",),
+                ).fetchall()
+                orders = conn.execute(
+                    "SELECT order_code, patient_ref, ward, order_items, status, priority FROM patient_orders WHERE ward LIKE ? ORDER BY id DESC LIMIT 10",
+                    (f"%{ward}%",),
+                ).fetchall()
+            else:
+                logs = conn.execute(
+                    "SELECT id, shift, recorded_at, ward, call_type, transcript FROM voice_logs ORDER BY id DESC LIMIT 10"
+                ).fetchall()
+                orders = conn.execute(
+                    "SELECT order_code, patient_ref, ward, order_items, status, priority FROM patient_orders ORDER BY id DESC LIMIT 10"
+                ).fetchall()
+
+            context = {
+                "voice_logs": [dict(r) for r in logs],
+                "patient_orders": [dict(r) for r in orders],
+            }
+            prompt = (
+                f"Staff Question: {question}\n"
+                f"Ward Filter: {ward or 'All Wards'}\n"
+                f"SQLite Context:\n{json.dumps(context, indent=2)}"
             )
-        except GeminiServiceError as exc:
-            raise_api_error(exc.status_code, exc.code, exc.message)
+            try:
+                result = run_structured_inference(
+                    modality="voice",
+                    task="ask",
+                    system_instruction=VOICE_QUERY_SYSTEM_PROMPT,
+                    prompt_text=prompt,
+                    schema_cls=VoiceQueryResponse,
+                    file_path=media_path,
+                    mime_type=mime_type,
+                )
+            except GeminiServiceError as exc:
+                raise_api_error(exc.status_code, exc.code, exc.message)
+
+            if not result.citations and result.cited_logs:
+                result.citations = list(result.cited_logs)
 
     record_audit_log(
         conn,
         user_role=user.role,
         action="VOICE_ASK",
-        target_type="voice_logs",
-        target_id=ward or "all",
-        notes=question[:120],
+        target_type="uploaded_audio" if uploaded_only else "voice_logs",
+        target_id=ward or ("uploaded_clip" if uploaded_only else "all"),
+        notes=f"[{scope}] {question[:110]}",
     )
     conn.commit()
     return result

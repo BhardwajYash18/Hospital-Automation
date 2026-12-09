@@ -5,10 +5,10 @@ import { ErrorBanner, LoadingPanel } from "../components/StatusFeedback";
 import type { BedItem, BedStatus } from "../types/hospiq";
 
 const BED_BADGE: Record<BedStatus, string> = {
-  Available: "bg-emerald-100 text-emerald-800 border-emerald-300",
-  Occupied: "bg-sky-100 text-sky-800 border-sky-300",
-  Cleaning: "bg-amber-100 text-amber-800 border-amber-300",
-  Reserved: "bg-indigo-100 text-indigo-800 border-indigo-300",
+  Available: "bg-blue-700 text-white border-blue-700",
+  Occupied: "bg-black text-white border-black",
+  Cleaning: "bg-blue-50 text-blue-900 border-blue-300",
+  Reserved: "bg-neutral-200 text-black border-neutral-400",
 };
 
 export default function BedsTab({ onMutated }: { onMutated: () => void }) {
@@ -104,9 +104,9 @@ export default function BedsTab({ onMutated }: { onMutated: () => void }) {
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {(["Available", "Occupied", "Cleaning", "Reserved"] as BedStatus[]).map((st) => (
-          <div key={st} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-            <p className="text-xs font-semibold uppercase text-slate-500">{st}</p>
-            <p className="mt-1 text-2xl font-bold text-slate-900">{summary[st] ?? 0}</p>
+          <div key={st} className="rounded-xl border border-neutral-300 bg-white p-4">
+            <p className="text-xs font-semibold uppercase text-neutral-600">{st}</p>
+            <p className="mt-1 text-2xl font-bold text-black">{summary[st] ?? 0}</p>
           </div>
         ))}
       </div>
@@ -115,14 +115,14 @@ export default function BedsTab({ onMutated }: { onMutated: () => void }) {
         {/* Quick Admission Panel */}
         <form
           onSubmit={handleAllocate}
-          className="lg:col-span-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-4 h-fit"
+          className="lg:col-span-4 rounded-xl border border-neutral-300 bg-white p-5 space-y-4 h-fit"
         >
           <div className="flex items-center justify-between">
-            <h3 className="text-sm font-bold text-slate-900 flex items-center gap-1.5">
-              <UserPlus className="h-4 w-4 text-sky-600" />
+            <h3 className="text-sm font-bold text-black flex items-center gap-1.5">
+              <UserPlus className="h-4 w-4 text-blue-700" />
               Admit &amp; Allocate Bed
             </h3>
-            <span className="inline-flex items-center gap-1 text-xs text-sky-700">
+            <span className="inline-flex items-center gap-1 text-xs text-blue-800">
               <Sparkles className="h-3.5 w-3.5" /> Synthetic ID
             </span>
           </div>
@@ -173,7 +173,7 @@ export default function BedsTab({ onMutated }: { onMutated: () => void }) {
           <button
             type="submit"
             disabled={submitting || availableBeds.length === 0}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-sky-700 disabled:opacity-50"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
           >
             <CheckCircle2 className="h-4 w-4" />
             {submitting ? "Allocating..." : "Confirm Admission"}
@@ -186,21 +186,21 @@ export default function BedsTab({ onMutated }: { onMutated: () => void }) {
             <LoadingPanel message="Loading ward bed status..." />
           ) : (
             Object.entries(groupedByWard).map(([wardName, wardBeds]) => (
-              <div key={wardName} className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm space-y-3">
-                <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                  <BedDouble className="h-4 w-4 text-sky-600" />
+              <div key={wardName} className="rounded-xl border border-neutral-300 bg-white p-4 space-y-3">
+                <h3 className="text-sm font-bold text-black flex items-center gap-2">
+                  <BedDouble className="h-4 w-4 text-blue-700" />
                   {wardName}
                 </h3>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   {wardBeds.map((b) => (
-                    <div key={b.id} className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs space-y-2">
+                    <div key={b.id} className="rounded-lg border border-neutral-300 bg-neutral-50 p-3 text-xs space-y-2">
                       <div className="flex items-center justify-between">
-                        <span className="font-mono text-sm font-bold text-slate-900">{b.bed_number}</span>
+                        <span className="font-mono text-sm font-bold text-black">{b.bed_number}</span>
                         <span className={`rounded-full border px-2 py-0.5 font-semibold ${BED_BADGE[b.status]}`}>
                           {b.status}
                         </span>
                       </div>
-                      <p className="text-slate-600">
+                      <p className="text-neutral-700">
                         Patient: <strong>{b.patient_ref || "Unassigned"}</strong> · Acuity: {b.acuity_level}
                       </p>
                       <div className="flex flex-wrap gap-1.5">
@@ -208,7 +208,7 @@ export default function BedsTab({ onMutated }: { onMutated: () => void }) {
                           <button
                             type="button"
                             onClick={() => handleStatusChange(b.id, "Cleaning")}
-                            className="rounded border border-amber-300 bg-amber-50 px-2 py-0.5 font-medium text-amber-800 hover:bg-amber-100"
+                            className="rounded border border-neutral-400 bg-white px-2 py-0.5 font-medium text-black hover:bg-neutral-100"
                           >
                             Discharge → Cleaning
                           </button>
@@ -217,7 +217,7 @@ export default function BedsTab({ onMutated }: { onMutated: () => void }) {
                           <button
                             type="button"
                             onClick={() => handleStatusChange(b.id, "Available")}
-                            className="rounded border border-emerald-300 bg-emerald-50 px-2 py-0.5 font-medium text-emerald-800 hover:bg-emerald-100"
+                            className="rounded border border-blue-700 bg-blue-700 px-2 py-0.5 font-medium text-white hover:bg-blue-800"
                           >
                             Mark Available
                           </button>

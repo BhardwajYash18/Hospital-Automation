@@ -6,6 +6,12 @@ Cite exact log IDs and audio timestamps (e.g., 0:12, 0:34) in cited_logs.
 If speech is unclear or evidence is missing, note the gap in uncertainty_note and lower confidence.
 Return strictly valid JSON matching VoiceQueryResponse."""
 
+VOICE_UPLOADED_AUDIO_QUERY_PROMPT = """You are the HOSPIQ AI Uploaded Audio Query Assistant.
+Answer strictly from the provided Uploaded Audio Transcript (or uploaded audio clip).
+If the requested information (such as medications, dosages, or patient names) is not mentioned in the uploaded audio, state clearly that it was not mentioned in the uploaded clip—do not pull facts from external shift logs.
+Leave cited_logs and citations as empty lists [] and never invent log IDs.
+Return strictly valid JSON matching VoiceQueryResponse."""
+
 VOICE_HANDOFF_SYSTEM_PROMPT = """You are the HOSPIQ AI Ward Rounds & Shift Handoff Summarizer.
 Listen carefully to the uploaded ward round or shift handoff audio.
 Produce:

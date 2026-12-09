@@ -130,6 +130,7 @@ class VoiceQueryResponse(BaseModel):
     answer: str
     confidence: float = Field(..., ge=0.0, le=1.0)
     cited_logs: list[CitedLog] = Field(default_factory=list)
+    citations: list[CitedLog] = Field(default_factory=list)
     follow_up_actions: list[str] = Field(default_factory=list)
     uncertainty_note: str | None = None
 

@@ -28,9 +28,9 @@ import {
 } from "../utils/sampleMediaGenerator";
 
 const LEGIBILITY_BADGE: Record<string, string> = {
-  Clear: "bg-emerald-100 text-emerald-800",
-  Uncertain: "bg-amber-100 text-amber-800",
-  Illegible: "bg-red-100 text-red-800",
+  Clear: "bg-blue-700 text-white",
+  Uncertain: "bg-blue-50 text-blue-900 border border-blue-300",
+  Illegible: "bg-black text-white",
 };
 
 export default function ImageTab({ onMutated }: { onMutated: () => void }) {
@@ -141,7 +141,7 @@ export default function ImageTab({ onMutated }: { onMutated: () => void }) {
           </p>
         </div>
 
-        <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
+        <div className="inline-flex rounded-xl border border-neutral-300 bg-white p-1">
           {[
             { id: "ask", label: "Visual Q&A", Icon: ScanSearch },
             { id: "digitize", label: "Form Digitizer", Icon: FileSpreadsheet },
@@ -152,7 +152,7 @@ export default function ImageTab({ onMutated }: { onMutated: () => void }) {
               type="button"
               onClick={() => handleModeSwitch(id as "ask" | "digitize" | "discrepancy")}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                mode === id ? "bg-sky-600 text-white shadow-sm" : "text-slate-600 hover:bg-slate-100"
+                mode === id ? "bg-blue-700 text-white" : "text-neutral-700 hover:bg-neutral-100"
               }`}
             >
               <Icon className="h-3.5 w-3.5" />
@@ -167,26 +167,26 @@ export default function ImageTab({ onMutated }: { onMutated: () => void }) {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <div className="lg:col-span-5 space-y-4">
           {mode === "ask" && (
-            <form onSubmit={handleAsk} className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
+            <form onSubmit={handleAsk} className="rounded-xl border border-neutral-300 bg-white p-5 space-y-4">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold text-slate-900">Visual Ops Q&amp;A</h3>
+                <h3 className="text-sm font-bold text-black">Visual Ops Q&amp;A</h3>
                 <button
                   type="button"
                   onClick={async () => setQaImage(await createSampleLabelImage())}
-                  className="inline-flex items-center gap-1 rounded bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-700 hover:bg-sky-100"
+                  className="inline-flex items-center gap-1 rounded bg-blue-50 border border-blue-200 px-2.5 py-1 text-xs font-semibold text-blue-900 hover:bg-blue-100"
                 >
                   <Sparkles className="h-3.5 w-3.5" /> Load Sample Vial
                 </button>
               </div>
               <MediaDropzone file={qaImage} onFileSelect={setQaImage} accept=".jpg,.jpeg,.png,.webp,image/*" mediaType="image" maxSizeLabel="10 MB" />
-              <select value={contextType} onChange={(e) => setContextType(e.target.value)} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+              <select value={contextType} onChange={(e) => setContextType(e.target.value)} className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm">
                 <option value="medication_label">Medication Label</option>
                 <option value="whiteboard">Ward Whiteboard</option>
                 <option value="equipment">Equipment Panel</option>
                 <option value="intake_form">Handwritten Slip</option>
               </select>
-              <textarea rows={3} required value={question} onChange={(e) => setQuestion(e.target.value)} className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
-              <button type="submit" disabled={loading || !qaImage} className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-sky-700 disabled:opacity-50">
+              <textarea rows={3} required value={question} onChange={(e) => setQuestion(e.target.value)} className="w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm" />
+              <button type="submit" disabled={loading || !qaImage} className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50">
                 <ImageIcon className="h-4 w-4" />
                 {loading ? "Inspecting Image..." : "Analyze Image"}
               </button>
@@ -194,25 +194,25 @@ export default function ImageTab({ onMutated }: { onMutated: () => void }) {
           )}
 
           {mode === "digitize" && (
-            <form onSubmit={handleDigitize} className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
+            <form onSubmit={handleDigitize} className="rounded-xl border border-neutral-300 bg-white p-5 space-y-4">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold text-slate-900">Form &amp; Inventory Digitizer</h3>
+                <h3 className="text-sm font-bold text-black">Form &amp; Inventory Digitizer</h3>
                 <button
                   type="button"
                   onClick={async () => setDigitizeImage(await createSampleIntakeFormImage())}
-                  className="inline-flex items-center gap-1 rounded bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-700 hover:bg-sky-100"
+                  className="inline-flex items-center gap-1 rounded bg-blue-50 border border-blue-200 px-2.5 py-1 text-xs font-semibold text-blue-900 hover:bg-blue-100"
                 >
                   <Sparkles className="h-3.5 w-3.5" /> Load Sample Form
                 </button>
               </div>
               <MediaDropzone file={digitizeImage} onFileSelect={setDigitizeImage} accept=".jpg,.jpeg,.png,.webp,image/*" mediaType="image" maxSizeLabel="10 MB" />
-              <select value={documentType} onChange={(e) => setDocumentType(e.target.value)} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+              <select value={documentType} onChange={(e) => setDocumentType(e.target.value)} className="w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm">
                 <option value="intake_form">OPD Intake Slip</option>
                 <option value="inventory_sheet">Paper Requisition / Inventory Sheet</option>
                 <option value="whiteboard">Ward Whiteboard</option>
                 <option value="medication_chart">Medication Chart</option>
               </select>
-              <button type="submit" disabled={loading || !digitizeImage} className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-sky-700 disabled:opacity-50">
+              <button type="submit" disabled={loading || !digitizeImage} className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50">
                 <FileSpreadsheet className="h-4 w-4" />
                 {loading ? "Digitizing..." : "Extract Structured JSON Table"}
               </button>
@@ -220,9 +220,9 @@ export default function ImageTab({ onMutated }: { onMutated: () => void }) {
           )}
 
           {mode === "discrepancy" && (
-            <form onSubmit={handleDiscrepancy} className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
+            <form onSubmit={handleDiscrepancy} className="rounded-xl border border-neutral-300 bg-white p-5 space-y-4">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-bold text-slate-900">Discrepancy &amp; Condition Spotter</h3>
+                <h3 className="text-sm font-bold text-black">Discrepancy &amp; Condition Spotter</h3>
                 <button
                   type="button"
                   onClick={async () => {
@@ -230,7 +230,7 @@ export default function ImageTab({ onMutated }: { onMutated: () => void }) {
                     const req = requisitions.find((r) => r.req_code === "REQ-2026-309");
                     if (req) setSelectedReqCode(req.req_code);
                   }}
-                  className="inline-flex items-center gap-1 rounded bg-sky-50 px-2.5 py-1 text-xs font-semibold text-sky-700 hover:bg-sky-100"
+                  className="inline-flex items-center gap-1 rounded bg-blue-50 border border-blue-200 px-2.5 py-1 text-xs font-semibold text-blue-900 hover:bg-blue-100"
                 >
                   <Sparkles className="h-3.5 w-3.5" /> Load Sample Shelf
                 </button>
@@ -253,7 +253,7 @@ export default function ImageTab({ onMutated }: { onMutated: () => void }) {
                 </div>
               )}
               <MediaDropzone file={spotImage} onFileSelect={setSpotImage} accept=".jpg,.jpeg,.png,.webp,image/*" mediaType="image" maxSizeLabel="10 MB" />
-              <button type="submit" disabled={loading || !spotImage || !selectedReqCode} className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-sky-700 disabled:opacity-50">
+              <button type="submit" disabled={loading || !spotImage || !selectedReqCode} className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-50">
                 <PackageSearch className="h-4 w-4" />
                 {loading ? "Auditing Shelf..." : "Compare Shelf vs. Requisition"}
               </button>
@@ -265,21 +265,21 @@ export default function ImageTab({ onMutated }: { onMutated: () => void }) {
           {loading && <LoadingPanel message="Running visual inspection with HOSPIQ AI..." />}
 
           {!loading && !result && (
-            <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
+            <div className="rounded-xl border border-dashed border-neutral-300 bg-white p-10 text-center text-sm text-neutral-600">
               Upload an image or click a <strong>Load Sample</strong> button on the left to test.
             </div>
           )}
 
           {!loading && result && mode === "ask" && (
-            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-3">
+            <div className="rounded-xl border border-neutral-300 bg-white p-5 space-y-3">
               <div className="flex items-center justify-between">
-                <h3 className="text-base font-bold text-slate-900">Visual Inspection Answer</h3>
+                <h3 className="text-base font-bold text-black">Visual Inspection Answer</h3>
                 <ConfidencePill confidence={result.confidence as number} />
               </div>
-              <p className="font-mono text-xs text-slate-500">{String(result.evidence_ref || "")}</p>
-              <p className="text-sm text-slate-800">{String(result.answer || "")}</p>
+              <p className="font-mono text-xs text-neutral-600">{String(result.evidence_ref || "")}</p>
+              <p className="text-sm text-neutral-800">{String(result.answer || "")}</p>
               {Array.isArray(result.safety_flags) && result.safety_flags.length > 0 && (
-                <div className="rounded-lg border border-red-300 bg-red-50 p-3 text-xs text-red-900">
+                <div className="rounded-lg border-2 border-black bg-neutral-100 p-3 text-xs text-black">
                   <strong>Safety Flags:</strong>
                   <ul className="mt-1 list-disc pl-4">{(result.safety_flags as string[]).map((f, i) => <li key={i}>{f}</li>)}</ul>
                 </div>
@@ -288,11 +288,11 @@ export default function ImageTab({ onMutated }: { onMutated: () => void }) {
           )}
 
           {!loading && result && mode === "digitize" && (
-            <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
+            <div className="rounded-xl border border-neutral-300 bg-white p-5 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-base font-bold text-slate-900">Digitized Document ({String(result.event_code)})</h3>
-                  <p className="text-xs text-slate-500">{String(result.summary || "")}</p>
+                  <h3 className="text-base font-bold text-black">Digitized Document ({String(result.event_code)})</h3>
+                  <p className="text-xs text-neutral-600">{String(result.summary || "")}</p>
                 </div>
                 <div className="flex items-center gap-2">
                   <VerificationPill status={String(result.verification_status || "pending_review")} />
@@ -303,23 +303,23 @@ export default function ImageTab({ onMutated }: { onMutated: () => void }) {
                       setCopiedJson(true);
                       setTimeout(() => setCopiedJson(false), 1800);
                     }}
-                    className="inline-flex items-center gap-1 rounded border border-slate-300 px-2.5 py-1 text-xs font-semibold"
+                    className="inline-flex items-center gap-1 rounded border border-neutral-300 px-2.5 py-1 text-xs font-semibold"
                   >
-                    {copiedJson ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Copy className="h-3.5 w-3.5" />}
+                    {copiedJson ? <Check className="h-3.5 w-3.5 text-blue-700" /> : <Copy className="h-3.5 w-3.5" />}
                     {copiedJson ? "Copied" : "Copy JSON"}
                   </button>
                   <button
                     type="button"
                     onClick={() => downloadCsv("hospiq_digitized.csv", (result.line_items as Record<string, unknown>[]) || [])}
-                    className="inline-flex items-center gap-1 rounded bg-slate-900 px-2.5 py-1 text-xs font-semibold text-white"
+                    className="inline-flex items-center gap-1 rounded bg-black px-2.5 py-1 text-xs font-semibold text-white"
                   >
                     <Download className="h-3.5 w-3.5" /> CSV
                   </button>
                 </div>
               </div>
               {Boolean(result.requires_manual_verification) && (
-                <div className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900">
-                  <AlertTriangle className="h-4 w-4 text-amber-600" />
+                <div className="flex items-center gap-2 rounded-lg border border-blue-300 bg-blue-50 p-3 text-xs text-blue-900">
+                  <AlertTriangle className="h-4 w-4 text-blue-700" />
                   Manual verification required — illegible handwritten region detected.
                 </div>
               )}
@@ -349,7 +349,7 @@ export default function ImageTab({ onMutated }: { onMutated: () => void }) {
           )}
 
           {!loading && result && mode === "discrepancy" && (
-            <div className={`rounded-xl border p-5 shadow-sm space-y-3 ${getSeverityStyle((result.severity as SeverityLevel) || "Amber").card}`}>
+            <div className={`rounded-xl border p-5 space-y-3 ${getSeverityStyle((result.severity as SeverityLevel) || "Amber").card}`}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <SeverityBadge severity={(result.severity as SeverityLevel) || "Amber"} showSubLabel />
@@ -357,12 +357,12 @@ export default function ImageTab({ onMutated }: { onMutated: () => void }) {
                 </div>
                 <ConfidencePill confidence={result.confidence as number} />
               </div>
-              <h3 className="text-base font-bold text-slate-900">
+              <h3 className="text-base font-bold text-black">
                 {String(result.status)} — {String(result.req_code)} ({String(result.location_code)})
               </h3>
-              <p className="font-mono text-xs text-slate-600">{String(result.evidence_ref)}</p>
-              <table className="min-w-full divide-y divide-slate-200 border border-slate-200 bg-white text-xs">
-                <thead className="bg-slate-50">
+              <p className="font-mono text-xs text-neutral-600">{String(result.evidence_ref)}</p>
+              <table className="min-w-full divide-y divide-neutral-300 border border-neutral-300 bg-white text-xs">
+                <thead className="bg-neutral-100">
                   <tr>
                     <th className="px-3 py-2 text-left">Item</th>
                     <th className="px-3 py-2 text-right">Expected</th>
@@ -371,13 +371,13 @@ export default function ImageTab({ onMutated }: { onMutated: () => void }) {
                     <th className="px-3 py-2 text-left">Condition</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-neutral-200">
                   {((result.observed_items as { item_name: string; expected_qty: number; observed_qty: number; variance: number; condition: string }[]) || []).map((it, idx) => (
                     <tr key={idx}>
                       <td className="px-3 py-2 font-semibold">{it.item_name}</td>
                       <td className="px-3 py-2 text-right">{it.expected_qty}</td>
                       <td className="px-3 py-2 text-right">{it.observed_qty}</td>
-                      <td className={`px-3 py-2 text-right font-bold ${it.variance < 0 ? "text-red-700" : "text-emerald-700"}`}>
+                      <td className={`px-3 py-2 text-right font-bold ${it.variance < 0 ? "text-black underline" : "text-blue-700"}`}>
                         {it.variance}
                       </td>
                       <td className="px-3 py-2">{it.condition}</td>
