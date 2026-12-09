@@ -38,6 +38,7 @@ export default function VoiceTab({ onMutated }: { onMutated: () => void }) {
   const [question, setQuestion] = useState(QUICK_PROMPTS[0]);
   const [qaWard, setQaWard] = useState("");
   const [qaAudio, setQaAudio] = useState<File | null>(null);
+  const [qaScope, setQaScope] = useState<"uploaded_only" | "all_logs">("all_logs");
 
   const [handoffAudio, setHandoffAudio] = useState<File | null>(null);
   const [handoffTranscript, setHandoffTranscript] = useState("");
@@ -76,13 +77,23 @@ export default function VoiceTab({ onMutated }: { onMutated: () => void }) {
     setError("");
   };
 
+  const handleQaAudioChange = (file: File | null) => {
+    setQaAudio(file);
+    setQaScope(file ? "uploaded_only" : "all_logs");
+  };
+
   const handleAsk = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!question.trim()) return;
     setLoading(true);
     setError("");
     try {
-      const data = await runVoiceAsk({ question: question.trim(), audioFile: qaAudio, ward: qaWard.trim() });
+      const data = await runVoiceAsk({
+        question: question.trim(),
+        audioFile: qaAudio,
+        ward: qaWard.trim(),
+        scope: qaScope,
+      });
       setResult(data);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Voice query failed");
@@ -209,16 +220,52 @@ export default function VoiceTab({ onMutated }: { onMutated: () => void }) {
                 type="text"
                 value={qaWard}
                 onChange={(e) => setQaWard(e.target.value)}
-                placeholder="Optional ward filter (e.g. ICU, Ward 3B)"
-                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                disabled={qaScope === "uploaded_only"}
+                placeholder={
+                  qaScope === "uploaded_only"
+                    ? "Ward filter disabled in Uploaded Audio Only mode"
+                    : "Optional ward filter (e.g. ICU, Ward 3B)"
+                }
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-100 disabled:text-slate-400"
               />
-              <MediaDropzone
-                file={qaAudio}
-                onFileSelect={setQaAudio}
-                accept=".wav,.mp3,.m4a,.ogg,.webm,audio/*"
-                mediaType="audio"
-                maxSizeLabel="15 MB"
-              />
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-slate-700">Query Scope</span>
+                  <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-[11px] font-semibold">
+                    <button
+                      type="button"
+                      disabled={!qaAudio}
+                      onClick={() => setQaScope("uploaded_only")}
+                      title={qaAudio ? "Answer strictly from uploaded audio" : "Attach an audio file first"}
+                      className={`rounded-md px-2.5 py-1 transition ${
+                        qaScope === "uploaded_only"
+                          ? "bg-sky-600 text-white shadow-sm"
+                          : "text-slate-600 hover:text-slate-900 disabled:opacity-40"
+                      }`}
+                    >
+                      Uploaded Audio Only
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setQaScope("all_logs")}
+                      className={`rounded-md px-2.5 py-1 transition ${
+                        qaScope === "all_logs"
+                          ? "bg-slate-900 text-white shadow-sm"
+                          : "text-slate-600 hover:text-slate-900"
+                      }`}
+                    >
+                      All Shift Logs (SQLite)
+                    </button>
+                  </div>
+                </div>
+                <MediaDropzone
+                  file={qaAudio}
+                  onFileSelect={handleQaAudioChange}
+                  accept=".wav,.mp3,.m4a,.ogg,.webm,audio/*"
+                  mediaType="audio"
+                  maxSizeLabel="15 MB"
+                />
+              </div>
               <button
                 type="submit"
                 disabled={loading}
@@ -352,20 +399,40 @@ export default function VoiceTab({ onMutated }: { onMutated: () => void }) {
 
           {!loading && result && mode === "ask" && (
             <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-base font-bold text-slate-900">Grounded Answer</h3>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <h3 className="text-base font-bold text-slate-900">Grounded Answer</h3>
+                  <span className="rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
+                    {qaScope === "uploaded_only" ? "Uploaded Audio Only" : "All Shift Logs (SQLite)"}
+                  </span>
+                </div>
                 <ConfidencePill confidence={result.confidence as number} />
               </div>
               <p className="text-sm text-slate-800">{String(result.answer || "")}</p>
-              {Array.isArray(result.cited_logs) && result.cited_logs.length > 0 && (
-                <div className="space-y-2">
-                  {(result.cited_logs as { log_id: string; ward: string; timestamp_ref: string; excerpt: string }[]).map((c, idx) => (
-                    <div key={idx} className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs">
-                      <span className="font-mono font-bold text-sky-700">{c.log_id} @ {c.timestamp_ref}</span> ({c.ward}): {c.excerpt}
-                    </div>
-                  ))}
-                </div>
+              {typeof result.uncertainty_note === "string" && result.uncertainty_note && (
+                <p className="rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">
+                  <strong>Note:</strong> {result.uncertainty_note}
+                </p>
               )}
+              {(() => {
+                const rawCitations = (
+                  Array.isArray(result.citations) && result.citations.length > 0
+                    ? result.citations
+                    : Array.isArray(result.cited_logs)
+                      ? result.cited_logs
+                      : []
+                ) as { log_id: string; ward: string; timestamp_ref: string; excerpt: string }[];
+                if (rawCitations.length === 0) return null;
+                return (
+                  <div className="space-y-2">
+                    {rawCitations.map((c, idx) => (
+                      <div key={idx} className="rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs">
+                        <span className="font-mono font-bold text-sky-700">{c.log_id} @ {c.timestamp_ref}</span> ({c.ward}): {c.excerpt}
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
             </div>
           )}
 

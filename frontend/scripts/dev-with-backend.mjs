@@ -7,9 +7,12 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const frontendDir = path.resolve(__dirname, "..");
-const backendDir = path.resolve(frontendDir, "..", "backend");
-const BACKEND_HOST = "127.0.0.1";
+const projectRoot = path.resolve(frontendDir, "..");
+const backendDir = path.join(projectRoot, "backend");
+
+const HOST = "127.0.0.1";
 const BACKEND_PORT = 8000;
+const VOICE_PORT = 8001;
 
 function isPortOpen(host, port, timeoutMs = 400) {
   return new Promise((resolve) => {
@@ -30,18 +33,18 @@ function isPortOpen(host, port, timeoutMs = 400) {
   });
 }
 
-function resolveBackendPython() {
+function resolveVenvPython(venvDir, fallback = "python") {
   const candidates =
     process.platform === "win32"
-      ? [path.join(backendDir, "venv", "Scripts", "python.exe"), "python"]
-      : [path.join(backendDir, "venv", "bin", "python"), "python3", "python"];
+      ? [path.join(venvDir, "Scripts", "python.exe"), fallback]
+      : [path.join(venvDir, "bin", "python"), "python3", fallback];
 
   for (const candidate of candidates) {
     if (!path.isAbsolute(candidate) || fs.existsSync(candidate)) {
       return candidate;
     }
   }
-  return "python";
+  return fallback;
 }
 
 function prefixStream(stream, prefix, target) {
@@ -72,22 +75,61 @@ function killProcessTree(child) {
   }
 }
 
-async function waitForBackend(child, maxWaitMs = 10000) {
+async function waitForPort(child, host, port, maxWaitMs) {
   const deadline = Date.now() + maxWaitMs;
   while (Date.now() < deadline) {
-    if (child.exitCode !== null) {
-      return false;
-    }
-    if (await isPortOpen(BACKEND_HOST, BACKEND_PORT)) {
-      return true;
-    }
+    if (child.exitCode !== null) return false;
+    if (await isPortOpen(host, port)) return true;
     await new Promise((r) => setTimeout(r, 250));
   }
   return false;
 }
 
+async function startUvicornService({
+  name,
+  prefix,
+  host,
+  port,
+  cwd,
+  pythonExe,
+  appTarget,
+  reload = false,
+  waitMs = 10000,
+  onUnexpectedExit,
+}) {
+  if (await isPortOpen(host, port)) {
+    console.log(`[hospiq-dev] ${name} already listening at http://${host}:${port}; reusing existing instance.`);
+    return null;
+  }
+
+  console.log(`[hospiq-dev] Starting ${name} (${pythonExe}) on port ${port}...`);
+  const args = ["-m", "uvicorn", appTarget, "--host", host, "--port", String(port)];
+  if (reload) args.push("--reload");
+
+  const proc = spawn(pythonExe, args, {
+    cwd,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+
+  prefixStream(proc.stdout, prefix, process.stdout);
+  prefixStream(proc.stderr, prefix, process.stderr);
+
+  proc.on("exit", (code) => {
+    onUnexpectedExit(code);
+  });
+
+  const ready = await waitForPort(proc, host, port, waitMs);
+  if (ready) {
+    console.log(`[hospiq-dev] ${name} ready at http://${host}:${port}`);
+  } else if (proc.exitCode === null) {
+    console.warn(`[hospiq-dev] ${name} is still initializing in background...`);
+  }
+  return proc;
+}
+
 async function main() {
   let backendProc = null;
+  let voiceProc = null;
   let viteProc = null;
   let shuttingDown = false;
 
@@ -96,6 +138,10 @@ async function main() {
     shuttingDown = true;
     if (viteProc && viteProc.exitCode === null) {
       killProcessTree(viteProc);
+    }
+    if (voiceProc && voiceProc.exitCode === null) {
+      console.log("[hospiq-dev] Stopping Whisper voice server...");
+      killProcessTree(voiceProc);
     }
     if (backendProc && backendProc.exitCode === null) {
       console.log("[hospiq-dev] Stopping FastAPI backend...");
@@ -107,39 +153,47 @@ async function main() {
   process.on("SIGINT", () => shutdown(0));
   process.on("SIGTERM", () => shutdown(0));
 
-  const alreadyRunning = await isPortOpen(BACKEND_HOST, BACKEND_PORT);
-  if (alreadyRunning) {
-    console.log(
-      `[hospiq-dev] Backend already listening at http://${BACKEND_HOST}:${BACKEND_PORT}; reusing existing instance.`
-    );
-  } else {
-    const pythonExe = resolveBackendPython();
-    console.log(`[hospiq-dev] Starting FastAPI backend (${pythonExe})...`);
-    backendProc = spawn(
-      pythonExe,
-      ["-m", "uvicorn", "main:app", "--reload", "--host", BACKEND_HOST, "--port", String(BACKEND_PORT)],
-      {
-        cwd: backendDir,
-        stdio: ["ignore", "pipe", "pipe"],
-      }
-    );
-
-    prefixStream(backendProc.stdout, "[backend]", process.stdout);
-    prefixStream(backendProc.stderr, "[backend]", process.stderr);
-
-    backendProc.on("exit", (code) => {
+  backendProc = await startUvicornService({
+    name: "FastAPI backend",
+    prefix: "[backend]",
+    host: HOST,
+    port: BACKEND_PORT,
+    cwd: backendDir,
+    pythonExe: resolveVenvPython(path.join(backendDir, "venv")),
+    appTarget: "main:app",
+    reload: true,
+    waitMs: 10000,
+    onUnexpectedExit: (code) => {
       if (!shuttingDown) {
         console.error(`[hospiq-dev] FastAPI backend exited unexpectedly (code ${code ?? "null"}).`);
         shutdown(code ?? 1);
       }
-    });
+    },
+  });
 
-    const ready = await waitForBackend(backendProc);
-    if (ready) {
-      console.log(`[hospiq-dev] FastAPI backend ready at http://${BACKEND_HOST}:${BACKEND_PORT}`);
-    } else if (!shuttingDown) {
-      console.warn("[hospiq-dev] Backend is still starting; launching Vite dev server...");
-    }
+  const voiceServerPath = path.join(projectRoot, "voice_server.py");
+  const voiceVenvDir = path.join(projectRoot, "voice_venv");
+  if (fs.existsSync(voiceServerPath) && fs.existsSync(voiceVenvDir)) {
+    voiceProc = await startUvicornService({
+      name: "Whisper voice server",
+      prefix: "[voice-server]",
+      host: HOST,
+      port: VOICE_PORT,
+      cwd: projectRoot,
+      pythonExe: resolveVenvPython(voiceVenvDir),
+      appTarget: "voice_server:app",
+      reload: false,
+      waitMs: 15000,
+      onUnexpectedExit: (code) => {
+        if (!shuttingDown) {
+          console.warn(
+            `[hospiq-dev] Whisper voice server exited (code ${code ?? "null"}); Gemini fallback remains active.`
+          );
+        }
+      },
+    });
+  } else {
+    console.log("[hospiq-dev] voice_server.py or voice_venv not found; skipping port 8001.");
   }
 
   const viteBin = path.join(frontendDir, "node_modules", "vite", "bin", "vite.js");

@@ -89,12 +89,18 @@ export function transcribeLiveVoice(audioFile: File): Promise<{ transcript: stri
   return apiPostForm<{ transcript: string; model: string }>("/voice/transcribe", form);
 }
 
-export function runVoiceAsk(params: { question: string; audioFile?: File | null; ward?: string }) {
+export function runVoiceAsk(params: {
+  question: string;
+  audioFile?: File | null;
+  ward?: string;
+  scope?: "auto" | "uploaded_only" | "all_logs";
+}) {
   const form = new FormData();
   form.append("question", params.question);
   if (params.audioFile) form.append("audio_file", params.audioFile);
   if (params.ward) form.append("ward", params.ward);
-  return apiPostForm<Record<string, unknown>>("/voice/ask", form);
+  form.append("scope", params.scope || "auto");
+  return apiPostForm<Record<string, unknown>>("/voice/query", form);
 }
 
 export function runVoiceSummarize(params: {
