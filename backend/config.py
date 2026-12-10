@@ -1,4 +1,4 @@
-"""Centralized configuration for HOSPIQ AI backend."""
+"""Centralized configuration for HOSPIQ AI Triage backend."""
 
 from __future__ import annotations
 
@@ -15,17 +15,24 @@ load_dotenv(BACKEND_DIR / ".env", override=True)
 
 
 class Settings:
-    """Environment-backed runtime settings (Gemini default, optional DGX endpoint)."""
+    """Environment-backed runtime settings (Gemini 2.5 Flash + local Whisper LoRA)."""
 
     def __init__(self) -> None:
         self.model_provider: str = os.getenv("MODEL_PROVIDER", "gemini").strip().lower() or "gemini"
         self.gemini_api_key: str = os.getenv("GEMINI_API_KEY", "").strip()
-        self.gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite"
-        self.dgx_base_url: str = os.getenv("DGX_BASE_URL", "http://localhost:9000").strip()
-        self.dgx_voice_url: str = os.getenv("DGX_VOICE_URL", "").strip()
+        self.gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+        raw_voice_url = (
+            os.getenv("VOICE_SERVER_URL", "").strip()
+            or os.getenv("DGX_VOICE_URL", "http://127.0.0.1:8001/transcribe").strip()
+        )
+        if raw_voice_url and not raw_voice_url.rstrip("/").endswith("/transcribe"):
+            raw_voice_url = f"{raw_voice_url.rstrip('/')}/transcribe"
+        self.dgx_voice_url: str = raw_voice_url
         self.database_url: str = os.getenv("DATABASE_URL", "sqlite:///./hospiq.db").strip()
+        self.supabase_url: str = os.getenv("SUPABASE_URL", "").strip()
+        self.supabase_service_role_key: str = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip()
         self.upload_dir: str = os.getenv("UPLOAD_DIR", "./uploads").strip()
-        self.auth_secret: str = os.getenv("HOSPIQ_AUTH_SECRET", "hospiq-synthetic-dev-secret").strip()
+        self.surge_threshold_pct: int = int(os.getenv("SURGE_THRESHOLD_PCT", "85"))
         self.cors_origins_raw: str = os.getenv(
             "CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
         )
@@ -33,6 +40,10 @@ class Settings:
     @property
     def is_gemini_configured(self) -> bool:
         return bool(self.gemini_api_key) and self.gemini_api_key != "your_gemini_api_key_here"
+
+    @property
+    def is_supabase_configured(self) -> bool:
+        return bool(self.supabase_url and self.supabase_service_role_key)
 
     @property
     def cors_origins(self) -> list[str]:

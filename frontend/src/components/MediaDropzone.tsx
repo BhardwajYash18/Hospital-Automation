@@ -25,14 +25,14 @@ export default function MediaDropzone({
   }, [previewUrl]);
 
   return (
-    <div className="space-y-3">
-      <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-neutral-300 bg-white px-4 py-5 text-center transition hover:border-blue-700 hover:bg-blue-50">
-        <Upload className="h-6 w-6 text-slate-500" />
-        <span className="mt-2 text-sm font-medium text-slate-700">
-          {file ? `Selected: ${file.name}` : `Click to upload ${mediaType} file`}
+    <div className="space-y-2.5">
+      <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50/70 px-4 py-4 text-center transition hover:border-sky-600 hover:bg-sky-50/50">
+        <Upload className="h-5 w-5 text-slate-500" />
+        <span className="mt-1.5 text-xs font-semibold text-slate-800">
+          {file ? `Selected: ${file.name}` : `Upload ${mediaType} file`}
         </span>
-        <span className="mt-1 text-xs text-slate-500">
-          Accepted: {accept} (max {maxSizeLabel})
+        <span className="mt-0.5 text-[11px] text-slate-500">
+          {accept} · max {maxSizeLabel}
         </span>
         <input
           type="file"
@@ -43,15 +43,15 @@ export default function MediaDropzone({
       </label>
 
       {file && previewUrl && (
-        <div className="relative rounded-xl border border-slate-200 bg-white p-3">
-          <div className="mb-2 flex items-center justify-between text-xs text-slate-500">
-            <span className="truncate font-medium text-slate-700">
+        <div className="rounded-xl border border-slate-200 bg-white p-2.5">
+          <div className="mb-2 flex items-center justify-between text-xs text-slate-600">
+            <span className="truncate font-medium text-slate-800">
               {file.name} ({(file.size / 1024).toFixed(1)} KB)
             </span>
             <button
               type="button"
               onClick={() => onFileSelect(null)}
-              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+              className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-slate-600 hover:bg-slate-100 hover:text-slate-900"
             >
               <X className="h-3.5 w-3.5" />
               Clear
@@ -61,13 +61,13 @@ export default function MediaDropzone({
           {mediaType === "image" && (
             <img
               src={previewUrl}
-              alt="Uploaded preview"
-              className="max-h-60 w-full rounded-lg border border-slate-100 bg-slate-50 object-contain"
+              alt="Uploaded clinical injury or document preview"
+              className="max-h-48 w-full rounded-lg border border-slate-100 bg-slate-50 object-contain"
             />
           )}
           {mediaType === "audio" && <audio controls src={previewUrl} className="w-full" />}
           {mediaType === "video" && (
-            <video controls src={previewUrl} className="max-h-64 w-full rounded-lg bg-black" />
+            <video controls src={previewUrl} className="max-h-52 w-full rounded-lg bg-slate-900" />
           )}
         </div>
       )}

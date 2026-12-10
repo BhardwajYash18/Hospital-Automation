@@ -1,5 +1,3 @@
-import type { UserRole } from "../types/hospiq";
-
 function resolveApiBaseUrl(): string {
   const configured = (import.meta.env.VITE_API_BASE_URL || "").trim().replace(/\/+$/, "");
   if (configured) {
@@ -11,14 +9,6 @@ function resolveApiBaseUrl(): string {
 }
 
 export const API_BASE_URL = resolveApiBaseUrl();
-
-let currentRoleHeader: UserRole = "Doctor";
-let currentToken = "";
-
-export function setAuthContext(role: UserRole, token = ""): void {
-  currentRoleHeader = role;
-  currentToken = token;
-}
 
 export class ApiError extends Error {
   status: number;
@@ -58,19 +48,8 @@ async function parseResponse<T>(response: Response): Promise<T> {
 
 export async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
-  const headers: Record<string, string> = {
-    "X-HOSPIQ-Role": currentRoleHeader,
-    ...(options.headers as Record<string, string> | undefined),
-  };
-  if (currentToken) {
-    headers.Authorization = `Bearer ${currentToken}`;
-  }
-
   try {
-    const response = await fetch(`${API_BASE_URL}${normalizedPath}`, {
-      ...options,
-      headers,
-    });
+    const response = await fetch(`${API_BASE_URL}${normalizedPath}`, options);
     return await parseResponse<T>(response);
   } catch (err) {
     if (err instanceof ApiError) throw err;

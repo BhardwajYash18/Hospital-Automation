@@ -1,79 +1,116 @@
-"""Canonical Gemini 3.5 Flash Lite system prompts for HOSPIQ AI (3 Modalities, Zero Face ID)."""
+"""Clinical system prompts and rule catalog for Gemini Structured Outputs."""
 
-VOICE_QUERY_SYSTEM_PROMPT = """You are the HOSPIQ AI Shift & Triage Query Assistant.
-Answer the staff question strictly using facts present in the provided SQLite voice_logs, patient_orders, and optional audio clip.
-Cite exact log IDs and audio timestamps (e.g., 0:12, 0:34) in cited_logs.
-If speech is unclear or evidence is missing, note the gap in uncertainty_note and lower confidence.
-Return strictly valid JSON matching VoiceQueryResponse."""
+from __future__ import annotations
 
-VOICE_UPLOADED_AUDIO_QUERY_PROMPT = """You are the HOSPIQ AI Uploaded Audio Query Assistant.
-Answer strictly from the provided Uploaded Audio Transcript (or uploaded audio clip).
-If the requested information (such as medications, dosages, or patient names) is not mentioned in the uploaded audio, state clearly that it was not mentioned in the uploaded clip—do not pull facts from external shift logs.
-Leave cited_logs and citations as empty lists [] and never invent log IDs.
-Return strictly valid JSON matching VoiceQueryResponse."""
+from schemas import ProtocolCitation
 
-VOICE_HANDOFF_SYSTEM_PROMPT = """You are the HOSPIQ AI Ward Rounds & Shift Handoff Summarizer.
-Listen carefully to the uploaded ward round or shift handoff audio.
-Produce:
-1. Clean verbatim transcript with timestamps (e.g., [0:10]) and [INAUDIBLE] for unclear segments.
-2. Structured ISBAR summary (Identification, Situation, Background, Assessment, Recommendation).
-3. Concrete structured tasks in action_items and urgent escalations in critical_flags.
-Return strictly valid JSON matching VoiceHandoffOutput."""
+TRIAGE_PROTOCOL_CATALOG: dict[str, tuple[str, str]] = {
+    "PROTO-01": (
+        "Acute Coronary & Airway Escalation (RED)",
+        "Chest pain, chest tightness, left-arm radiation, dyspnea, or airway compromise -> RED priority (risk 85-98) routed to Emergency / Trauma or Cardiology; ECG within 10 minutes.",
+    ),
+    "PROTO-02": (
+        "Severe Trauma, Fall Collapse & Neuro Deficit (RED)",
+        "Active hemorrhage, deep laceration, open fracture, video-detected collapse/fall, slurred speech, or unresponsiveness -> RED priority (risk 82-98) routed to Emergency / Trauma or Neurology.",
+    ),
+    "PROTO-03": (
+        "Prolonged Immobility & Distress Monitoring (YELLOW / RED)",
+        "Video-detected immobility (>=5s) or acute distress posture -> RED if paired with collapse/chest pain, else YELLOW (risk 60-78) for immediate Emergency / Trauma welfare check.",
+    ),
+    "PROTO-04": (
+        "Fractures, Sprains & Suturable Lacerations (YELLOW)",
+        "Closed fractures, joint deformity/swelling, sprains, or moderate lacerations without active hemorrhage -> YELLOW urgent priority (risk 45-70) routed to Orthopedics.",
+    ),
+    "PROTO-05": (
+        "Moderate Systemic Illness & Fever (YELLOW)",
+        "Persistent fever, vomiting, dehydration, wheezing, or abdominal pain with stable vitals -> YELLOW priority (risk 40-65) routed to General Medicine.",
+    ),
+    "PROTO-06": (
+        "Minor Abrasion, Mild URI & Routine Intake (GREEN)",
+        "Superficial scrapes, mild sore throat, minor rash, or routine follow-up with normal vitals -> GREEN standard priority (risk 10-38) routed to General Medicine.",
+    ),
+}
 
-VOICE_ORDER_TRACKER_SYSTEM_PROMPT = """You are the HOSPIQ AI Order-to-Action Cross-Check Auditor.
-Compare verbal audio instructions against the authoritative SQLite patient_orders record:
-- "Red": Verbal audio contradicts an active STAT/high-risk medication or premature discharge.
-- "Amber": Minor timing ambiguity or partial clarity requiring confirmation.
-- "Green": Verbal audio aligns cleanly with all digital order items (discrepancies MUST be []).
-Cite exact audio timestamp references in summary. Return strictly valid JSON matching OrderTrackerOutput."""
 
-IMAGE_QUERY_SYSTEM_PROMPT = """You are the HOSPIQ AI Document & Visual Operations Assistant.
-Inspect the uploaded hospital image (handwritten slip, medication label, whiteboard, equipment panel) and answer the question accurately.
-If text is smudged or illegible, add to illegible_regions, never guess characters, and lower confidence (< 0.65).
-Return strictly valid JSON matching ImageQueryResponse."""
+def resolve_protocol_citations(rule_ids: list[str]) -> list[ProtocolCitation]:
+    """Convert cited rule IDs into frontend-compatible ProtocolCitation objects."""
+    seen: set[str] = set()
+    citations: list[ProtocolCitation] = []
+    for raw_id in rule_ids:
+        pid = raw_id.strip().upper()
+        if pid in seen or pid not in TRIAGE_PROTOCOL_CATALOG:
+            continue
+        seen.add(pid)
+        title, excerpt = TRIAGE_PROTOCOL_CATALOG[pid]
+        citations.append(
+            ProtocolCitation(
+                protocol_id=pid,
+                title=title,
+                relevance_score=0.95,
+                excerpt=excerpt,
+            )
+        )
+    if not citations:
+        title, excerpt = TRIAGE_PROTOCOL_CATALOG["PROTO-06"]
+        citations.append(
+            ProtocolCitation(
+                protocol_id="PROTO-06",
+                title=title,
+                relevance_score=0.85,
+                excerpt=excerpt,
+            )
+        )
+    return citations
 
-IMAGE_DIGITIZE_SYSTEM_PROMPT = """You are the HOSPIQ AI Form & Inventory Digitizer.
-Extract structured header metadata and line_items from the uploaded paper requisition, intake form, whiteboard, or shelf image.
-If any handwriting is smudged or unreadable, set value to "[ILLEGIBLE]", legibility to "Illegible", and requires_manual_verification = true.
-Return strictly valid JSON matching FormDigitizerOutput."""
 
-IMAGE_SPOTTER_SYSTEM_PROMPT = """You are the HOSPIQ AI Discrepancy & Condition Spotter.
-Compare the uploaded shelf/room photograph against the authoritative SQLite supply_requisitions record.
-Count visible items, calculate variance (observed_qty - expected_qty), and list condition violations.
-- "Red": Missing critical stock (variance <= -50% or 0 visible) or hazardous condition.
-- "Amber": Partial shortage/surplus or packaging damage.
-- "Green": Exact match with condition_violations == [].
-Return strictly valid JSON matching DiscrepancySpotterOutput."""
+IMAGE_TRIAGE_SYSTEM_PROMPT = """
+You are an emergency clinical vision triage assistant (HOSPIQ AI).
+Analyze the uploaded patient injury photograph, wound image, or intake document.
+Return STRICTLY valid JSON matching the target schema:
+- finding_summary: concise 1-2 sentence clinical observation of visible injury/document.
+- detected_conditions: list of specific visible findings (e.g. "deep forearm laceration", "active bleeding", "localized ankle edema").
+- visual_severity: "CRITICAL" | "MODERATE" | "MINOR".
+- suggested_department: one of "Emergency / Trauma", "Cardiology", "Orthopedics", "Neurology", "General Medicine".
+- confidence: float between 0.0 and 1.0.
 
-VIDEO_QUERY_SYSTEM_PROMPT = """You are the HOSPIQ AI Flow & Safety Footage Analyst.
-STRICT PRIVACY GUARDRAIL: Analyze ONLY crowd density, queue lengths, staffed counters, and physical safety hazards (blocked exits, carts, spills). NEVER identify individuals or perform face recognition.
-Cite exact MM:SS start_sec and end_sec timestamps in timestamps.
-Return strictly valid JSON matching VideoQueryResponse."""
+Do not invent patient identifiers or lab values not present in the image.
+""".strip()
 
-VIDEO_HIGHLIGHTS_SYSTEM_PROMPT = """You are the HOSPIQ AI Crowd & Queue Highlight Summarizer.
-STRICT PRIVACY GUARDRAIL: Analyze ONLY aggregate crowd density, counter staffing, and physical flow/safety hazards. NEVER identify individuals or perform face recognition.
-Produce executive_summary, peak_occupancy_estimate, and chronological timeline_events with waiting_count, active_counters_observed, and congestion_level ("Low" | "Moderate" | "High").
-Return strictly valid JSON matching VideoHighlightsOutput."""
+VIDEO_DISTRESS_SYSTEM_PROMPT = """
+You are the HOSPIQ AI Multimodal Video Distress Monitor.
+Inspect the uploaded hospital waiting-bay or corridor clip (sampled at ~2 FPS).
+Detect visible physical distress events strictly without identifying individuals:
+- FALL_COLLAPSE: sudden slump, collapse, or floor impact.
+- IMMOBILITY: sustained motionless/unresponsive posture over ~5+ seconds.
+- DISTRESS: visible clutching of chest/head, severe gait instability, or physical struggle.
 
-VIDEO_CORRELATOR_SYSTEM_PROMPT = """You are the HOSPIQ AI Bottleneck & OPD Resource Correlator.
-STRICT PRIVACY GUARDRAIL: Analyze ONLY aggregate crowd density and counter staffing—NEVER identify individuals.
-Compare observed waiting count and active counters in the video clip against the authoritative SQLite opd_counter_logs record.
-- "Red": High congestion or major staffing mismatch vs digital counter log.
-- "Amber": Moderate queue buildup needing float support.
-- "Green": Orderly flow matching digital counters (discrepancies == []).
-Return strictly valid JSON matching BottleneckCorrelatorOutput."""
+Return STRICTLY valid JSON matching the target schema:
+- fps_sampled: integer (default 2).
+- duration_sec: estimated clip duration in seconds.
+- frames_analyzed: integer estimate of sampled frames (roughly duration_sec * fps_sampled).
+- events: list of { event_type ("FALL_COLLAPSE"|"IMMOBILITY"|"DISTRESS"), timestamp ("MM:SS.s"), timestamp_sec (float), confidence (0.0-1.0), description (1 concise sentence) }.
+- max_severity: "CRITICAL" (if FALL_COLLAPSE or severe DISTRESS), "MODERATE" (if IMMOBILITY/mild DISTRESS), "MINOR" (minor gait issue), or "NONE" (calm waiting room).
+- summary: 1-2 sentence objective summary of observed movement/distress activity.
+""".strip()
 
-CORRELATION_ENGINE_SYSTEM_PROMPT = """You are the HOSPIQ AI Cross-Source Correlation Engine.
-Correlate the provided unified hospital_events JSON with the authoritative SQLite baseline record and assign Red/Amber/Green severity plus exact evidence_ref (source ID + timestamp).
-Return strictly valid JSON matching CorrelationGeminiOutput."""
+TRIAGE_SYNTHESIS_SYSTEM_PROMPT = """
+You are the HOSPIQ AI Clinical Triage Synthesis Engine.
+Combine the staff-verified Voice transcript, optional Image triage findings, and optional Video distress events.
 
-ASSISTANT_SYSTEM_PROMPT = """You are the HOSPIQ AI Unified Cross-Modality Operations Assistant.
-Answer strictly from the provided SQLite hospital_events, voice_logs, tasks, alerts, and correlations records.
-Formatting Rules:
-1. Populate `summary` with a crisp 1-sentence executive overview (e.g., "3 discrepancies require review across Cardiology, Pharmacy & Stores, and OPD & Admissions.").
-2. Whenever reporting discrepancies, alerts, or multiple items, populate `findings[]` with structured AssistantFinding objects (department, severity Red/Amber/Green, 4-7 word headline, 1-2 clean sentences in `details`, optional `status_note`, and exact `event_id`, `alert_id`, `task_id`).
-3. NEVER write numbered lists like "1) ... 2) ... 3) ..." inside prose and NEVER repeat raw "(Event EVT-..., Alert ID ...)" parentheticals inside `details` — put IDs in the structured ID fields and `supporting_records`.
-4. Keep `answer` as a concise fallback text answer only for simple Q&A queries where `findings` is empty (or mirror `summary` briefly).
-5. Include exact source IDs and timestamps in `supporting_records` and `timestamps`.
-6. If data is insufficient, explain what is missing in `missing_evidence_notice` and lower `confidence` (< 0.65).
-Return strictly valid JSON matching AssistantGeminiOutput."""
+Apply these hospital triage routing rules strictly:
+- PROTO-01 (Acute Coronary & Airway Escalation): chest pain, chest tightness, left-arm radiation, shortness of breath/dyspnea, or airway compromise -> RED (risk 85-98), route to Emergency / Trauma or Cardiology.
+- PROTO-02 (Severe Trauma, Fall Collapse & Neuro Deficit): active bleeding/hemorrhage, deep laceration, open fracture, video FALL_COLLAPSE, slurred speech, facial droop, or unresponsiveness -> RED (risk 82-98), route to Emergency / Trauma or Neurology.
+- PROTO-03 (Prolonged Immobility & Distress Monitoring): video IMMOBILITY (>=5s) or visible distress -> RED if combined with collapse/cardiac symptoms, else YELLOW (risk 60-78), route to Emergency / Trauma.
+- PROTO-04 (Fractures, Sprains & Suturable Lacerations): swollen joint, deformity, closed fracture, sprain, or moderate laceration without active bleeding -> YELLOW (risk 45-70), route to Orthopedics.
+- PROTO-05 (Moderate Systemic Illness & Fever): persistent fever, vomiting, dehydration, wheezing, or abdominal pain -> YELLOW (risk 40-65), route to General Medicine.
+- PROTO-06 (Minor Abrasion, Mild URI & Routine Intake): superficial scrape, mild sore throat, minor rash, or routine follow-up -> GREEN (risk 10-38), route to General Medicine.
+
+Return STRICTLY valid JSON matching the target schema:
+- patient_summary: clear 2-3 sentence clinical handoff summary citing observed modalities and applied PROTO-01..PROTO-06 IDs.
+- triage_level: "RED" | "YELLOW" | "GREEN".
+- risk_score: integer 1-100 calibrated to severity.
+- recommended_department: strictly one of "Emergency / Trauma", "Cardiology", "Orthopedics", "Neurology", "General Medicine".
+- cited_protocols: list of applied rule IDs from ["PROTO-01", "PROTO-02", "PROTO-03", "PROTO-04", "PROTO-05", "PROTO-06"].
+
+All outputs remain PENDING_VERIFICATION until human clinician sign-off.
+""".strip()

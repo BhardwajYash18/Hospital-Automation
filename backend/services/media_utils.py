@@ -1,13 +1,12 @@
-"""Shared media upload validation, storage, event emission, and alert helpers."""
+"""Shared media upload validation, temporary storage, and audit logging helpers."""
 
 from __future__ import annotations
 
-import json
 import sqlite3
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Iterator
 
 from fastapi import HTTPException, UploadFile
 
@@ -94,7 +93,6 @@ def _validate_and_read_upload(
             f"Unsupported MIME type '{mime_type}' for {field_name}.",
             field=field_name,
         )
-    # Chrome MediaRecorder often labels audio-only WebM blobs as video/webm.
     if allowed_mimes is AUDIO_MIME_TYPES and mime_type == "video/webm":
         mime_type = "audio/webm"
 
@@ -124,7 +122,7 @@ def resolve_media_input(
     required: bool = True,
     persist: bool = False,
 ) -> Iterator[tuple[Path | None, str | None, str | None]]:
-    """Validate uploaded media; optionally persist inside backend/uploads/ for traceability."""
+    """Validate uploaded media; optionally persist inside backend/uploads/."""
     if upload is None:
         if required:
             raise_api_error(
@@ -153,7 +151,7 @@ def resolve_media_input(
 
 
 def generate_code(conn: sqlite3.Connection, table: str, prefix: str) -> str:
-    """Generate sequential human-readable code like EVT-2026-0006."""
+    """Generate sequential code like TRG-2026-0001 or PT-2026-0001."""
     row = conn.execute(f"SELECT COALESCE(MAX(id), 0) + 1 AS next_id FROM {table}").fetchone()
     next_id = int(row["next_id"]) if row else 1
     return f"{prefix}-2026-{next_id:04d}"
@@ -162,78 +160,17 @@ def generate_code(conn: sqlite3.Connection, table: str, prefix: str) -> str:
 def record_audit_log(
     conn: sqlite3.Connection,
     *,
-    user_role: str,
+    staff_name: str,
     action: str,
-    target_type: str,
     target_id: str,
     notes: str | None = None,
 ) -> int:
-    """Insert an audit_logs entry for human actions and approvals."""
+    """Insert an audit_logs entry for clinician actions and triage transitions."""
     cur = conn.execute(
         """
-        INSERT INTO audit_logs (user_role, action, target_type, target_id, notes)
-        VALUES (?, ?, ?, ?, ?)
+        INSERT INTO audit_logs (staff_name, action, target_id, notes)
+        VALUES (?, ?, ?, ?)
         """,
-        (user_role, action, target_type, target_id, notes),
-    )
-    return int(cur.lastrowid)
-
-
-def insert_hospital_event(
-    conn: sqlite3.Connection,
-    *,
-    source_type: str,
-    department: str,
-    reference_id: str | None,
-    event_type: str,
-    event_timestamp: str,
-    source_file_path: str | None,
-    source_timestamp_or_ref: str,
-    extracted_payload: dict[str, Any],
-    verification_status: str = "pending_review",
-) -> tuple[int, str]:
-    """Persist a unified hospital_events row and return (id, event_code)."""
-    event_code = generate_code(conn, "hospital_events", "EVT")
-    cur = conn.execute(
-        """
-        INSERT INTO hospital_events (
-            event_code, source_type, department, reference_id, event_type,
-            event_timestamp, source_file_path, source_timestamp_or_ref,
-            extracted_json, verification_status
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        (
-            event_code,
-            source_type,
-            department,
-            reference_id,
-            event_type,
-            event_timestamp,
-            source_file_path,
-            source_timestamp_or_ref,
-            json.dumps(extracted_payload),
-            verification_status,
-        ),
-    )
-    return int(cur.lastrowid), event_code
-
-
-def insert_alert(
-    conn: sqlite3.Connection,
-    *,
-    module: str,
-    severity: str,
-    title: str,
-    details: str,
-    evidence_ref: str,
-    verification_status: str = "pending_review",
-) -> int:
-    """Persist a Red/Amber/Green alert with source traceability and return alert id."""
-    cur = conn.execute(
-        """
-        INSERT INTO alerts (module, severity, title, details, evidence_ref, verification_status)
-        VALUES (?, ?, ?, ?, ?, ?)
-        """,
-        (module, severity, title[:160], details, evidence_ref, verification_status),
+        (staff_name, action, target_id, notes),
     )
     return int(cur.lastrowid)

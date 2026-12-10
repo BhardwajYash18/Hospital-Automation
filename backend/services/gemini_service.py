@@ -42,7 +42,10 @@ def _build_client() -> genai.Client:
             code="GEMINI_NOT_CONFIGURED",
             message="GEMINI_API_KEY is missing or still set to the template placeholder in .env.",
         )
-    return genai.Client(api_key=settings.gemini_api_key)
+    return genai.Client(
+        api_key=settings.gemini_api_key,
+        http_options=types.HttpOptions(timeout=12_000),
+    )
 
 
 def _validate_response(response: object, schema_cls: type[T]) -> T:
