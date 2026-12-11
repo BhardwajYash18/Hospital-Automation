@@ -113,11 +113,6 @@ def db_session() -> Generator[sqlite3.Connection, None, None]:
         conn.close()
 
 
-def get_db() -> Generator[sqlite3.Connection, None, None]:
-    with db_session() as conn:
-        yield conn
-
-
 def _drop_all_tables(conn: sqlite3.Connection) -> None:
     conn.execute("PRAGMA foreign_keys = OFF;")
     rows = conn.execute(

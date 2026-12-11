@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import sqlite3
 import uuid
 from contextlib import contextmanager
 from pathlib import Path
@@ -148,29 +147,3 @@ def resolve_media_input(
                 dest_path.unlink()
             except OSError:
                 pass
-
-
-def generate_code(conn: sqlite3.Connection, table: str, prefix: str) -> str:
-    """Generate sequential code like TRG-2026-0001 or PT-2026-0001."""
-    row = conn.execute(f"SELECT COALESCE(MAX(id), 0) + 1 AS next_id FROM {table}").fetchone()
-    next_id = int(row["next_id"]) if row else 1
-    return f"{prefix}-2026-{next_id:04d}"
-
-
-def record_audit_log(
-    conn: sqlite3.Connection,
-    *,
-    staff_name: str,
-    action: str,
-    target_id: str,
-    notes: str | None = None,
-) -> int:
-    """Insert an audit_logs entry for clinician actions and triage transitions."""
-    cur = conn.execute(
-        """
-        INSERT INTO audit_logs (staff_name, action, target_id, notes)
-        VALUES (?, ?, ?, ?)
-        """,
-        (staff_name, action, target_id, notes),
-    )
-    return int(cur.lastrowid)

@@ -27,14 +27,6 @@ class GeminiServiceError(Exception):
         self.message = message
 
 
-def get_gemini_model() -> str:
-    return settings.gemini_model
-
-
-def is_gemini_configured() -> bool:
-    return settings.is_gemini_configured
-
-
 def _build_client() -> genai.Client:
     if not settings.is_gemini_configured:
         raise GeminiServiceError(

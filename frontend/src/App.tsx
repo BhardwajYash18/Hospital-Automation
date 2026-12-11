@@ -11,7 +11,6 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import {
-  fetchHealth,
   fetchTriageQueue,
   resetTriageDemo,
   simulatePatientSurge,
@@ -20,7 +19,7 @@ import HitlVerificationDrawer from "./components/HitlVerificationDrawer";
 import MultimodalIntakeWorkspace from "./components/MultimodalIntakeWorkspace";
 import QueueAndSurgeMonitor from "./components/QueueAndSurgeMonitor";
 import { ErrorBanner } from "./components/StatusFeedback";
-import type { HealthStatus, QueueDashboardResponse, TriageRecord } from "./types/hospiq";
+import type { QueueDashboardResponse, TriageRecord } from "./types/hospiq";
 
 type WorkspaceView = "intake" | "queue";
 
@@ -34,8 +33,6 @@ const CLINICIANS = [
 export default function App() {
   const [activeView, setActiveView] = useState<WorkspaceView>("intake");
   const [staffName, setStaffName] = useState(CLINICIANS[0]);
-  const [health, setHealth] = useState<HealthStatus | null>(null);
-  const [healthError, setHealthError] = useState(false);
   const [dashboard, setDashboard] = useState<QueueDashboardResponse | null>(null);
   const [loadingQueue, setLoadingQueue] = useState(true);
   const [simulatingSurge, setSimulatingSurge] = useState(false);
@@ -48,12 +45,9 @@ export default function App() {
   const refreshAll = useCallback(async () => {
     setLoadingQueue(true);
     try {
-      const [h, q] = await Promise.all([fetchHealth(), fetchTriageQueue()]);
-      setHealth(h);
-      setHealthError(false);
+      const q = await fetchTriageQueue();
       setDashboard(q);
     } catch (err) {
-      setHealthError(true);
       setBannerError(
         err instanceof Error ? err.message : "Unable to sync backend triage queue."
       );
@@ -211,7 +205,7 @@ export default function App() {
           </div>
         </nav>
 
-        <div className="border-t border-neutral-300 p-3 space-y-2.5">
+        <div className="border-t border-neutral-300 p-3">
           <label className="flex items-center justify-between gap-2 rounded-lg border border-neutral-300 bg-white px-2.5 py-2 text-xs font-medium text-black">
             <span className="inline-flex items-center gap-1.5 text-neutral-600">
               <UserCheck className="h-4 w-4 text-blue-700" />
@@ -229,33 +223,6 @@ export default function App() {
               ))}
             </select>
           </label>
-
-          <div
-            className={`flex items-center gap-2 rounded-lg border px-2.5 py-2 text-xs font-medium ${
-              healthError
-                ? "border-black bg-black text-white"
-                : health?.gemini_configured
-                  ? "border-blue-300 bg-blue-50 text-blue-900"
-                  : "border-neutral-400 bg-neutral-100 text-black"
-            }`}
-          >
-            <span
-              className={`h-2 w-2 shrink-0 rounded-full ${
-                healthError
-                  ? "bg-white"
-                  : health?.gemini_configured
-                    ? "bg-blue-700"
-                    : "bg-black"
-              }`}
-            />
-            {healthError ? (
-              <span>Backend Offline</span>
-            ) : health?.gemini_configured ? (
-              <span className="truncate">Ready · {health.gemini_model}</span>
-            ) : (
-              <span>Offline Fallback Mode</span>
-            )}
-          </div>
         </div>
       </aside>
 
@@ -271,16 +238,11 @@ export default function App() {
             >
               <Menu className="h-5 w-5" />
             </button>
-            <div>
-              <h2 className="text-sm font-bold text-black">
-                {activeView === "intake"
-                  ? "Multimodal Clinical Intake & Synthesis"
-                  : "Live Priority Queue & Surge Monitor"}
-              </h2>
-              <p className="text-xs text-neutral-600">
-                Voice STT + Gemini Vision + OpenCV Distress Heuristics + Protocol RAG
-              </p>
-            </div>
+            <h2 className="text-sm font-bold text-black">
+              {activeView === "intake"
+                ? "Multimodal Clinical Intake & Synthesis"
+                : "Live Priority Queue & Surge Monitor"}
+            </h2>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">

@@ -55,7 +55,6 @@ export default function MultimodalIntakeWorkspace({
   // Module 1: Voice Intake + HITL Verification Gate
   const [voiceFile, setVoiceFile] = useState<File | null>(null);
   const [voiceTranscript, setVoiceTranscript] = useState("");
-  const [voiceEngine, setVoiceEngine] = useState("");
   const [voiceVerified, setVoiceVerified] = useState(false);
   const [voiceLoading, setVoiceLoading] = useState(false);
 
@@ -107,7 +106,6 @@ export default function MultimodalIntakeWorkspace({
     try {
       const res = await transcribeLiveVoice(fileToProcess, staffName);
       setVoiceTranscript(res.transcript);
-      setVoiceEngine(res.engine);
       setVoiceVerified(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Voice transcription failed");
@@ -271,7 +269,6 @@ export default function MultimodalIntakeWorkspace({
   const resetIntakeForm = () => {
     setVoiceFile(null);
     setVoiceTranscript("");
-    setVoiceEngine("");
     setVoiceVerified(false);
     setImageFile(null);
     setClinicalNote("");
@@ -403,7 +400,6 @@ export default function MultimodalIntakeWorkspace({
                 setVoiceTranscript(next);
                 setVoiceVerified(false);
               }}
-              onEngineUsed={(eng) => setVoiceEngine(eng)}
               staffName={staffName}
               disabled={voiceLoading || synthesizing}
               label="Capture Patient Speech"
@@ -422,31 +418,13 @@ export default function MultimodalIntakeWorkspace({
           </div>
 
           <div className="lg:col-span-7 space-y-4 rounded-xl border border-neutral-300 bg-white p-5">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-bold text-black">
-                  Editable Verification Transcript (HITL Gate)
-                </h3>
-                <p className="text-xs text-neutral-600">
-                  Correct transcription errors before sending to the clinical triage engine.
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                {voiceEngine && (
-                  <span className="rounded-full border border-neutral-300 bg-neutral-100 px-2.5 py-0.5 font-mono text-[11px] font-medium text-neutral-800">
-                    {voiceEngine}
-                  </span>
-                )}
-                <span
-                  className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
-                    voiceVerified
-                      ? "border-emerald-300 bg-emerald-50 text-emerald-900"
-                      : "border-amber-400 bg-amber-50 text-amber-900"
-                  }`}
-                >
-                  {voiceVerified ? "VERIFIED" : "PENDING_VERIFICATION"}
-                </span>
-              </div>
+            <div>
+              <h3 className="text-sm font-bold text-black">
+                Editable Verification Transcript (HITL Gate)
+              </h3>
+              <p className="text-xs text-neutral-600">
+                Correct transcription errors before sending to the clinical triage engine.
+              </p>
             </div>
 
             {voiceLoading ? (

@@ -1,6 +1,6 @@
 export type TriageLevel = "RED" | "YELLOW" | "GREEN";
 export type VisualSeverity = "CRITICAL" | "MODERATE" | "MINOR";
-export type VideoMaxSeverity = "CRITICAL" | "MODERATE" | "NONE";
+export type VideoMaxSeverity = "CRITICAL" | "MODERATE" | "MINOR" | "NONE";
 export type TriageStatus = "PENDING_VERIFICATION" | "ADMITTED" | "DISMISSED";
 export type ArrivalMode = "Walk-in" | "Ambulance" | "Wheelchair" | "Simulation";
 export type DepartmentName =
@@ -38,7 +38,7 @@ export interface ImageTriageResponse {
 }
 
 export interface DistressEvent {
-  event_type: "FALL_COLLAPSE" | "IMMOBILITY";
+  event_type: "FALL_COLLAPSE" | "IMMOBILITY" | "DISTRESS";
   timestamp: string;
   timestamp_sec: number;
   confidence: number;
