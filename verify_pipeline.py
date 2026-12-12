@@ -87,6 +87,16 @@ def run_verification() -> None:
         assert h_json["status"] == "ok", h_json
         print(f"[PASS] /api/v1/health -> status={h_json['status']}, gemini={h_json['gemini_configured']}")
 
+        # 1b. Authenticate as SUPER_ADMIN for protected RBAC endpoints
+        r_login = client.post(
+            "/api/v1/auth/login",
+            json={"identifier": "superadmin", "password": "HospiqDemo#2026!", "role": "SUPER_ADMIN"},
+        )
+        assert r_login.status_code == 200, r_login.text
+        token = r_login.json()["access_token"]
+        client.headers.update({"Authorization": f"Bearer {token}"})
+        print("[PASS] /api/v1/auth/login -> SUPER_ADMIN Bearer token acquired")
+
         # 2. Voice intake
         wav_bytes = _make_wav_bytes()
         r_voice = client.post(
@@ -112,7 +122,7 @@ def run_verification() -> None:
         )
         assert r_voice_partial.status_code == 200, r_voice_partial.text
         vp_json = r_voice_partial.json()
-        assert vp_json["partial"] is True and len(vp_json["segments"]) >= 1
+        assert vp_json["partial"] is True and len(vp_json["segments"]) >= 1, vp_json
         print(f"[PASS] /api/v1/voice?partial=true -> segments={len(vp_json['segments'])}")
 
         # 3. Image triage

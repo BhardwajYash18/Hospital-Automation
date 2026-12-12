@@ -10,7 +10,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from supabase import Client, create_client
+try:
+    from supabase import Client, create_client
+except ImportError:
+    Client = Any  # type: ignore[assignment,misc]
+    create_client = None  # type: ignore[assignment]
 
 from config import BACKEND_DIR, PROJECT_ROOT, settings
 
@@ -49,7 +53,7 @@ def now_iso() -> str:
 
 
 def is_supabase_active() -> bool:
-    return settings.is_supabase_configured
+    return settings.is_supabase_configured and create_client is not None
 
 
 def get_supabase_client() -> Client | None:
@@ -162,12 +166,14 @@ def reset_schema() -> Path:
         conn.executescript(schema_sql)
         seed_baseline_departments(conn)
 
+    from services.seed_data import seed_all_demo_data
+    seed_all_demo_data()
     get_uploads_dir()
     return get_database_path()
 
 
 def init_db() -> Path | str:
-    """Initialize active datastore (Supabase or SQLite fallback) and uploads folder."""
+    """Initialize SQLite auth/sensor/triage tables and optional Supabase departments."""
     get_uploads_dir()
     client = get_supabase_client()
     if client is not None:
@@ -175,26 +181,27 @@ def init_db() -> Path | str:
             _seed_supabase_departments(client)
         except Exception:
             pass
-        return "supabase"
 
     if not SCHEMA_PATH.exists():
         raise FileNotFoundError(f"Database schema not found at {SCHEMA_PATH}")
 
     schema_sql = SCHEMA_PATH.read_text(encoding="utf-8")
     with db_session() as conn:
-        existing_tables = {
-            r["name"]
-            for r in conn.execute(
-                "SELECT name FROM sqlite_master WHERE type='table';"
-            ).fetchall()
-        }
-        required_tables = {"departments", "patients", "triage_events", "audit_logs"}
-        if existing_tables and not required_tables.issubset(existing_tables):
+        cols = [
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(patients);").fetchall()
+        ]
+        has_users = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='users';"
+        ).fetchone()
+        if not has_users or (cols and "user_id" not in cols):
             _drop_all_tables(conn)
         conn.executescript(schema_sql)
         seed_baseline_departments(conn)
 
-    return get_database_path()
+    from services.seed_data import seed_all_demo_data
+    seed_all_demo_data()
+    return "supabase" if client is not None else get_database_path()
 
 
 def check_db_health() -> str:

@@ -10,6 +10,35 @@ function resolveApiBaseUrl(): string {
 
 export const API_BASE_URL = resolveApiBaseUrl();
 
+export function resolveApiMediaUrl(pathOrUrl: string): string {
+  if (!pathOrUrl) return "";
+  if (pathOrUrl.startsWith("http://") || pathOrUrl.startsWith("https://")) {
+    return pathOrUrl;
+  }
+  const baseOrigin = API_BASE_URL.replace(/\/api\/v1\/?$/, "");
+  return `${baseOrigin}${pathOrUrl.startsWith("/") ? "" : "/"}${pathOrUrl}`;
+}
+
+const TOKEN_KEY = "hospiq_access_token";
+
+export function getStoredToken(): string | null {
+  return localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY);
+}
+
+export function setStoredToken(token: string, rememberMe: boolean): void {
+  clearStoredToken();
+  if (rememberMe) {
+    localStorage.setItem(TOKEN_KEY, token);
+  } else {
+    sessionStorage.setItem(TOKEN_KEY, token);
+  }
+}
+
+export function clearStoredToken(): void {
+  localStorage.removeItem(TOKEN_KEY);
+  sessionStorage.removeItem(TOKEN_KEY);
+}
+
 export class ApiError extends Error {
   status: number;
   code: string;
@@ -48,8 +77,16 @@ async function parseResponse<T>(response: Response): Promise<T> {
 
 export async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
+  const token = getStoredToken();
+  const headers = new Headers(options.headers || {});
+  if (token && !headers.has("Authorization")) {
+    headers.set("Authorization", `Bearer ${token}`);
+  }
   try {
-    const response = await fetch(`${API_BASE_URL}${normalizedPath}`, options);
+    const response = await fetch(`${API_BASE_URL}${normalizedPath}`, {
+      ...options,
+      headers,
+    });
     return await parseResponse<T>(response);
   } catch (err) {
     if (err instanceof ApiError) throw err;

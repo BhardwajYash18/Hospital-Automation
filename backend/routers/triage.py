@@ -5,9 +5,10 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
 from config import settings
+from services.auth_service import get_current_user, require_roles
 from database import (
     create_patient_triage_entry,
     fetch_department_row,
@@ -250,7 +251,10 @@ def _offline_synthesize(req: TriageSynthesizeRequest) -> TriageSynthesisLLMOutpu
 
 
 @router.post("/triage", response_model=TriageRecord)
-def synthesize_triage(req: TriageSynthesizeRequest) -> TriageRecord:
+def synthesize_triage(
+    req: TriageSynthesizeRequest,
+    _: dict[str, Any] = Depends(require_roles("NURSE", "DOCTOR", "SUPER_ADMIN")),
+) -> TriageRecord:
     """
     Combine verified Voice transcript + optional Image + Video inputs via Gemini
     Structured Outputs (system-prompt protocols) to produce a PENDING_VERIFICATION event.
@@ -324,7 +328,11 @@ def synthesize_triage(req: TriageSynthesizeRequest) -> TriageRecord:
 
 
 @router.patch("/triage/{triage_id}/verify", response_model=TriageRecord)
-def verify_triage_event(triage_id: int, req: VerifyTriageRequest) -> TriageRecord:
+def verify_triage_event(
+    triage_id: int,
+    req: VerifyTriageRequest,
+    _: dict[str, Any] = Depends(require_roles("DOCTOR", "SUPER_ADMIN")),
+) -> TriageRecord:
     """
     HITL Verification Gate: transitions PENDING_VERIFICATION -> ADMITTED or DISMISSED.
     Increments department occupancy only after clinician approval and logs to audit_logs.
@@ -371,7 +379,7 @@ def verify_triage_event(triage_id: int, req: VerifyTriageRequest) -> TriageRecor
 
 
 @router.get("/triage/queue", response_model=QueueDashboardResponse)
-def get_triage_queue() -> QueueDashboardResponse:
+def get_triage_queue(_: dict[str, Any] = Depends(require_roles("DOCTOR", "SUPER_ADMIN"))) -> QueueDashboardResponse:
     """Return HITL pending queue, priority-sorted admitted queue, department loads, and surges."""
     pending_rows, admitted_rows, dept_rows, audit_rows = fetch_queue_rows()
     departments = [_to_department_status(d) for d in dept_rows]
@@ -418,13 +426,16 @@ def get_triage_queue() -> QueueDashboardResponse:
 
 
 @router.get("/departments", response_model=list[DepartmentStatus])
-def list_departments() -> list[DepartmentStatus]:
+def list_departments(_: dict[str, Any] = Depends(get_current_user)) -> list[DepartmentStatus]:
     """List hospital departments with real-time occupancy % and surge threshold flags."""
     return _fetch_departments()
 
 
 @router.post("/simulate/surge", response_model=SurgeSimulationResponse)
-def simulate_patient_surge(staff_name: str = "Charge Nurse R. Patel") -> SurgeSimulationResponse:
+def simulate_patient_surge(
+    staff_name: str = "Charge Nurse R. Patel",
+    _: dict[str, Any] = Depends(require_roles("DOCTOR", "SUPER_ADMIN")),
+) -> SurgeSimulationResponse:
     """
     Inject 4 synthetic multi-acuity surge patients (3 admitted ambulance arrivals to trigger >85%
     department capacity surge + 1 RED case in PENDING_VERIFICATION for HITL sign-off demo).
@@ -547,7 +558,7 @@ def simulate_patient_surge(staff_name: str = "Charge Nurse R. Patel") -> SurgeSi
 
 
 @router.post("/triage/reset")
-def reset_demo_state() -> dict[str, str]:
+def reset_demo_state(_: dict[str, Any] = Depends(require_roles("SUPER_ADMIN", "DOCTOR"))) -> dict[str, str]:
     """Reset active datastore tables and re-seed baseline department loads for clean stage demos."""
     reset_active_store()
     return {"status": "reset", "message": "Triage database reset to baseline department loads."}

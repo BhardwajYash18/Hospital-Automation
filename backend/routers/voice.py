@@ -7,11 +7,12 @@ from pathlib import Path
 from typing import Annotated
 
 import requests
-from fastapi import APIRouter, File, Form, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
 from pydantic import BaseModel, Field
 
 from config import settings
 from schemas import SpeakerSegment, VoiceTranscribeResponse
+from services.auth_service import require_roles
 from services.gemini_service import GeminiServiceError
 from services.inference_router import run_structured_inference
 from services.media_utils import (
@@ -128,6 +129,7 @@ def transcribe_voice_intake(
     file: Annotated[UploadFile | None, File()] = None,
     staff_name: Annotated[str, Form()] = "Dr. A. Sharma",
     partial: Annotated[bool, Query()] = False,
+    _: dict = Depends(require_roles("NURSE", "DOCTOR", "SUPER_ADMIN")),
 ) -> VoiceTranscribeResponse:
     """
     Transcribe and diarize live mic capture or uploaded audio using local voice_server.py
@@ -201,6 +203,16 @@ def transcribe_voice_intake(
                 )
                 segments = output.segments
                 transcript = _format_segments(segments) if segments else output.transcript.strip()
+                if transcript and not segments:
+                    segments = [
+                        SpeakerSegment(
+                            start=0.0,
+                            end=max(duration_sec, 0.1),
+                            speaker_id="SPEAKER_00",
+                            role="Patient",
+                            text=transcript,
+                        )
+                    ]
                 if transcript or partial:
                     return VoiceTranscribeResponse(
                         transcript=transcript,
