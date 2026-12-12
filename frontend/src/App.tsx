@@ -23,6 +23,7 @@ import MultimodalIntakeWorkspace from "./components/MultimodalIntakeWorkspace";
 import PharmacyInventory from "./components/PharmacyInventory";
 import QueueAndSurgeMonitor from "./components/QueueAndSurgeMonitor";
 import SensorDashboard from "./components/SensorDashboard";
+import { OdourManagementDashboard } from "./components/OdourManagementDashboard";
 import { ErrorBanner } from "./components/StatusFeedback";
 import VideoIntelligencePanel from "./components/VideoIntelligencePanel";
 import VoiceIntelligencePanel from "./components/VoiceIntelligencePanel";
@@ -355,7 +356,7 @@ export default function App() {
 
               {safeTab === "video" && <VideoIntelligencePanel />}
 
-              {safeTab === "sensor" && <SensorDashboard />}
+              {safeTab === "sensor" && (<div className="space-y-6"><SensorDashboard /><OdourManagementDashboard /></div>)}
             </motion.div>
           </AnimatePresence>
         </main>

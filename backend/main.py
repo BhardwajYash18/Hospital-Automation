@@ -84,7 +84,9 @@ def health_check() -> HealthResponse:
     )
 
 
+from routers import odour
 app.include_router(auth.router)
+app.include_router(odour.router)
 app.include_router(admin_ops.router)
 app.include_router(patients.router)
 app.include_router(appointments.router)
