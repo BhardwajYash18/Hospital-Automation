@@ -1,3 +1,4 @@
+from typing import Optional
 import os
 import re
 import pandas as pd
@@ -16,7 +17,7 @@ def _load_data():
     return df, tickets
 
 
-def _ask_gemini(prompt: str, api_key: str | None = None) -> str | None:
+def _ask_gemini(prompt: str, api_key: Optional[str] = None) -> Optional[str]:
     key = api_key or os.getenv("GEMINI_API_KEY")
     if not key:
         return None
@@ -31,7 +32,7 @@ def _ask_gemini(prompt: str, api_key: str | None = None) -> str | None:
         return None
 
 
-def get_odour_dashboard(api_key: str | None = None) -> dict:
+def get_odour_dashboard(api_key: Optional[str] = None) -> dict:
     df, tickets_df = _load_data()
     latest_time = df["timestamp"].max()
     last_12h = df[df["timestamp"] >= (latest_time - pd.Timedelta(hours=12))]
@@ -90,7 +91,7 @@ def get_odour_dashboard(api_key: str | None = None) -> dict:
     }
 
 
-def query_odour_logs(question: str, api_key: str | None = None) -> dict:
+def query_odour_logs(question: str, api_key: Optional[str] = None) -> dict:
     df, tickets_df = _load_data()
     latest_ts = df["timestamp"].max()
     code_prompt = (
