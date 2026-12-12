@@ -30,6 +30,7 @@ const TRIAGE_LEVELS: TriageLevel[] = ["RED", "YELLOW", "GREEN"];
 interface HitlVerificationDrawerProps {
   record: TriageRecord | null;
   staffName: string;
+  canApprove?: boolean;
   onClose: () => void;
   onVerified: (updated: TriageRecord) => void;
 }
@@ -37,6 +38,7 @@ interface HitlVerificationDrawerProps {
 export default function HitlVerificationDrawer({
   record,
   staffName,
+  canApprove = true,
   onClose,
   onVerified,
 }: HitlVerificationDrawerProps) {
@@ -384,26 +386,32 @@ export default function HitlVerificationDrawer({
           </div>
 
           {isPending ? (
-            <div className="flex items-center gap-2.5">
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => void handleDecision("dismiss")}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-400 bg-white px-4 py-2 text-xs font-semibold text-black hover:bg-neutral-100 disabled:opacity-50"
-              >
-                <XCircle className="h-4 w-4" />
-                Dismiss
-              </button>
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={() => void handleDecision("admit")}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
-              >
-                <CheckCircle2 className="h-4 w-4" />
-                {submitting ? "Saving..." : "Approve & Admit"}
-              </button>
-            </div>
+            canApprove ? (
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => void handleDecision("dismiss")}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-400 bg-white px-4 py-2 text-xs font-semibold text-black hover:bg-neutral-100 disabled:opacity-50"
+                >
+                  <XCircle className="h-4 w-4" />
+                  Dismiss
+                </button>
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={() => void handleDecision("admit")}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1E40AF] disabled:opacity-50"
+                >
+                  <CheckCircle2 className="h-4 w-4" />
+                  {submitting ? "Saving..." : "Approve & Admit"}
+                </button>
+              </div>
+            ) : (
+              <span className="rounded-lg border border-[#D99A28]/40 bg-[#D99A28]/10 px-3 py-1.5 text-xs font-semibold text-[#9a6b13]">
+                Awaiting authorized Doctor sign-off to Approve & Admit
+              </span>
+            )
           ) : (
             <button
               type="button"

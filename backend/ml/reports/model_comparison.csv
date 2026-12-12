@@ -1,0 +1,7 @@
+Model,Pipeline,Dataset,Test_Samples,Accuracy_Pct,Precision_Pct,Recall_Pct,F1_Pct,ROC_AUC_Pct,Inference_ms
+XGBoost,Clinical Triage,synthetic_multimodal_triage_features_v1,480,82.71,85.83,79.97,82.28,94.64,0.0176
+RandomForest,Clinical Triage,synthetic_multimodal_triage_features_v1,480,81.67,82.81,80.38,81.45,93.97,0.19478
+LightGBM,Clinical Triage,synthetic_multimodal_triage_features_v1,480,82.92,84.01,81.51,82.63,94.57,0.06646
+MLP (PyTorch),Clinical Triage,synthetic_multimodal_triage_features_v1,480,75.0,73.91,78.52,75.33,92.12,0.00127
+Sensor RandomForest,Anomaly Detection,synthetic_hospital_coldchain_hvac_v1,600,100.0,100.0,100.0,100.0,100.0,0.14707
+CSRNet (VGG16-BN + Dilated Conv),Video Crowd Counting,Mall Dataset (frames 1721-2000),280,N/A,N/A,N/A,MAE=1.7022 / RMSE=2.0852,N/A,49.306

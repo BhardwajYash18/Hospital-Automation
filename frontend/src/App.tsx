@@ -1,40 +1,49 @@
 import {
   Activity,
-  LayoutList,
+  LogOut,
   Menu,
   RotateCcw,
-  ShieldAlert,
-  Stethoscope,
-  UserCheck,
-  Zap,
+  Volume2,
+  VolumeX,
   X,
+  Zap,
 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
-import {
-  fetchTriageQueue,
-  resetTriageDemo,
-  simulatePatientSurge,
-} from "./api/hospiqApi";
+import { AnimatePresence, motion } from "framer-motion";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { apiGetJson, apiPostJson, clearStoredToken, getStoredToken } from "./api/client";
+import { fetchTriageQueue, resetTriageDemo, simulatePatientSurge } from "./api/hospiqApi";
+import AdminDashboard from "./components/AdminDashboard";
+import { AiAssistantDrawer } from "./components/AiAssistantDrawer";
+import AppointmentsPanel from "./components/AppointmentsPanel";
 import HitlVerificationDrawer from "./components/HitlVerificationDrawer";
+import ImageIntelligencePanel from "./components/ImageIntelligencePanel";
+import { AppLoader } from "./components/LoadingSystem";
+import LoginPage from "./components/LoginPage";
 import MultimodalIntakeWorkspace from "./components/MultimodalIntakeWorkspace";
+import PharmacyInventory from "./components/PharmacyInventory";
 import QueueAndSurgeMonitor from "./components/QueueAndSurgeMonitor";
+import SensorDashboard from "./components/SensorDashboard";
 import { ErrorBanner } from "./components/StatusFeedback";
+import VideoIntelligencePanel from "./components/VideoIntelligencePanel";
+import VoiceIntelligencePanel from "./components/VoiceIntelligencePanel";
+import {
+  canAccessRoute,
+  getDefaultRoute,
+  getRoleNavigation,
+  type RouteKey,
+} from "./config/roleNavigation";
 import type { QueueDashboardResponse, TriageRecord } from "./types/hospiq";
-
-type WorkspaceView = "intake" | "queue";
-
-const CLINICIANS = [
-  "Dr. A. Sharma",
-  "Charge Nurse R. Patel",
-  "Dr. K. Menon",
-  "Triage RN S. Iyer",
-];
+import type { AuthUser } from "./types/platform";
+import { isSoundMuted, playClick, setSoundMuted } from "./utils/soundEffects";
 
 export default function App() {
-  const [activeView, setActiveView] = useState<WorkspaceView>("intake");
-  const [staffName, setStaffName] = useState(CLINICIANS[0]);
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [checkingAuth, setCheckingAuth] = useState(true);
+  const [activeTab, setActiveTab] = useState<RouteKey>("appointments");
+  const [soundMuted, setSoundMutedState] = useState<boolean>(() => isSoundMuted());
+
   const [dashboard, setDashboard] = useState<QueueDashboardResponse | null>(null);
-  const [loadingQueue, setLoadingQueue] = useState(true);
+  const [loadingQueue, setLoadingQueue] = useState(false);
   const [simulatingSurge, setSimulatingSurge] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [selectedRecord, setSelectedRecord] = useState<TriageRecord | null>(null);
@@ -42,62 +51,82 @@ export default function App() {
   const [statusNotice, setStatusNotice] = useState("");
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
-  const refreshAll = useCallback(async () => {
+  useEffect(() => {
+    const token = getStoredToken();
+    if (!token) {
+      setCheckingAuth(false);
+      return;
+    }
+    apiGetJson<AuthUser>("/auth/me")
+      .then((u) => {
+        setUser(u);
+        setActiveTab(getDefaultRoute(u.role));
+      })
+      .catch(() => clearStoredToken())
+      .finally(() => setCheckingAuth(false));
+  }, []);
+
+  const refreshTriage = useCallback(async () => {
+    if (!user || !["DOCTOR", "SUPER_ADMIN"].includes(user.role)) return;
     setLoadingQueue(true);
     try {
-      const q = await fetchTriageQueue();
-      setDashboard(q);
+      setDashboard(await fetchTriageQueue());
     } catch (err) {
-      setBannerError(
-        err instanceof Error ? err.message : "Unable to sync backend triage queue."
-      );
+      setBannerError(err instanceof Error ? err.message : "Unable to sync triage queue.");
     } finally {
       setLoadingQueue(false);
     }
-  }, []);
+  }, [user]);
 
   useEffect(() => {
-    void refreshAll();
-  }, [refreshAll]);
-
-  const handleSimulateSurge = async () => {
-    setSimulatingSurge(true);
-    setBannerError("");
-    setStatusNotice("");
-    try {
-      const res = await simulatePatientSurge(staffName);
-      setStatusNotice(res.message);
-      await refreshAll();
-      setActiveView("queue");
-    } catch (err) {
-      setBannerError(err instanceof Error ? err.message : "Surge simulation failed");
-    } finally {
-      setSimulatingSurge(false);
+    if (user && ["DOCTOR", "SUPER_ADMIN"].includes(user.role)) {
+      void refreshTriage();
     }
+  }, [user, refreshTriage]);
+
+  const visibleNav = useMemo(
+    () => (user ? getRoleNavigation(user.role) : []),
+    [user]
+  );
+
+  // Enforce route authorization if activeTab is ever unauthorized
+  useEffect(() => {
+    if (user && !canAccessRoute(user.role, activeTab)) {
+      setActiveTab(getDefaultRoute(user.role));
+    }
+  }, [user, activeTab]);
+
+  const handleLogout = async () => {
+    try {
+      await apiPostJson("/auth/logout", {});
+    } catch {
+      /* ignore */
+    }
+    clearStoredToken();
+    setUser(null);
+    setDashboard(null);
+    setSelectedRecord(null);
   };
 
-  const handleResetDemo = async () => {
-    setResetting(true);
-    setBannerError("");
-    setStatusNotice("");
-    try {
-      const res = await resetTriageDemo();
-      setSelectedRecord(null);
-      setStatusNotice(res.message);
-      await refreshAll();
-    } catch (err) {
-      setBannerError(err instanceof Error ? err.message : "Failed to reset demo state");
-    } finally {
-      setResetting(false);
-    }
-  };
+  if (checkingAuth) {
+    return <AppLoader />;
+  }
 
-  const pendingCount = dashboard?.pending_verification.length ?? 0;
-  const admittedCount = dashboard?.admitted_queue.length ?? 0;
-  const surgeCount = dashboard?.active_surges.length ?? 0;
+  if (!user) {
+    return (
+      <LoginPage
+        onLoginSuccess={(loggedInUser) => {
+          setUser(loggedInUser);
+          setActiveTab(getDefaultRoute(loggedInUser.role));
+        }}
+      />
+    );
+  }
+
+  const safeTab = canAccessRoute(user.role, activeTab) ? activeTab : getDefaultRoute(user.role);
 
   return (
-    <div className="min-h-screen flex bg-neutral-50 text-black">
+    <div className="min-h-screen flex bg-[#F7F9FC] text-[#172B4D]">
       {sidebarOpen && (
         <div
           className="fixed inset-0 z-30 bg-black/40 lg:hidden"
@@ -106,229 +135,250 @@ export default function App() {
         />
       )}
 
-      {/* Left Sidebar (Blue-White-Black Chrome) */}
+      {/* Role-Specific Sidebar */}
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-64 shrink-0 flex-col border-r border-neutral-300 bg-white transition-transform duration-150 lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 flex w-64 shrink-0 flex-col border-r border-[#D8E3F2] bg-white transition-transform duration-150 motion-reduce:transition-none lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${
           sidebarOpen ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        <div className="flex items-center justify-between border-b border-neutral-300 px-4 py-4">
+        <div className="flex items-center justify-between border-b border-[#D8E3F2] px-4 py-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-700 text-white">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#2563EB] text-white">
               <Activity className="h-5 w-5" />
             </div>
             <div>
-              <h1 className="text-base font-bold tracking-tight text-black">HOSPIQ AI</h1>
-              <span className="inline-block rounded border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-900">
-                Clinical Triage Command
+              <h1 className="text-base font-bold tracking-tight text-[#172B4D]">HOSPIQ AI</h1>
+              <span className="inline-block rounded border border-[#2563EB]/25 bg-[#EFF6FF] px-1.5 py-0.5 text-[10px] font-semibold text-[#1E40AF]">
+                {user.role_label}
               </span>
             </div>
           </div>
           <button
             type="button"
             onClick={() => setSidebarOpen(false)}
-            className="rounded p-1 text-neutral-700 hover:bg-neutral-100 lg:hidden"
+            className="rounded p-1 text-[#64748B] hover:bg-[#F7F9FC] lg:hidden"
             aria-label="Close sidebar"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <nav className="flex-1 space-y-1.5 px-3 py-4" aria-label="Command Center Views">
-          <button
-            type="button"
-            onClick={() => {
-              setActiveView("intake");
-              setSidebarOpen(false);
-            }}
-            className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm font-semibold transition ${
-              activeView === "intake"
-                ? "bg-blue-700 text-white"
-                : "text-neutral-800 hover:bg-blue-50 hover:text-blue-900"
-            }`}
-          >
-            <span className="flex items-center gap-2.5">
-              <Stethoscope className="h-4 w-4 shrink-0" />
-              <span>Multimodal Intake</span>
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setActiveView("queue");
-              setSidebarOpen(false);
-            }}
-            className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm font-semibold transition ${
-              activeView === "queue"
-                ? "bg-blue-700 text-white"
-                : "text-neutral-800 hover:bg-blue-50 hover:text-blue-900"
-            }`}
-          >
-            <span className="flex items-center gap-2.5">
-              <LayoutList className="h-4 w-4 shrink-0" />
-              <span>Live Queue &amp; Surge</span>
-            </span>
-            {(pendingCount > 0 || admittedCount > 0) && (
-              <span
-                className={`rounded-full px-2 py-0.5 font-mono text-xs font-bold tabular-nums ${
-                  activeView === "queue" ? "bg-white text-black" : "bg-black text-white"
+        <nav className="flex-1 overflow-y-auto space-y-1 px-3 py-3" aria-label="Role Navigation">
+          {visibleNav.map((item) => {
+            const Icon = item.icon;
+            const active = safeTab === item.key;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => {
+                  setActiveTab(item.key);
+                  setSidebarOpen(false);
+                }}
+                className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs font-semibold transition ${
+                  active
+                    ? "bg-[#2563EB] text-white"
+                    : "text-[#172B4D] hover:bg-[#EFF6FF] hover:text-[#1E40AF]"
                 }`}
               >
-                {pendingCount + admittedCount}
-              </span>
-            )}
-          </button>
-
-          <div className="pt-4">
-            <div className="rounded-xl border border-neutral-300 bg-neutral-50 p-3 text-xs space-y-1.5">
-              <p className="font-bold text-black">Live Queue Snapshot</p>
-              <div className="flex justify-between">
-                <span className="text-neutral-600">Pending HITL</span>
-                <span className="font-mono font-bold tabular-nums text-black">{pendingCount}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-neutral-600">Admitted Queue</span>
-                <span className="font-mono font-bold tabular-nums text-black">{admittedCount}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-neutral-600">Surging Units</span>
-                <span
-                  className={`font-mono font-bold tabular-nums ${
-                    surgeCount > 0 ? "text-red-700" : "text-black"
-                  }`}
-                >
-                  {surgeCount}
+                <span className="flex items-center gap-2.5 truncate">
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span className="truncate">{item.label}</span>
                 </span>
-              </div>
-            </div>
-          </div>
+                {item.key === "triage" && dashboard?.pending_verification.length ? (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                      active ? "bg-white/20 text-white" : "bg-[#EFF6FF] text-[#1E40AF]"
+                    }`}
+                  >
+                    {dashboard.pending_verification.length}
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
         </nav>
 
-        <div className="border-t border-neutral-300 p-3">
-          <label className="flex items-center justify-between gap-2 rounded-lg border border-neutral-300 bg-white px-2.5 py-2 text-xs font-medium text-black">
-            <span className="inline-flex items-center gap-1.5 text-neutral-600">
-              <UserCheck className="h-4 w-4 text-blue-700" />
-              Staff
-            </span>
-            <select
-              value={staffName}
-              onChange={(e) => setStaffName(e.target.value)}
-              className="max-w-[140px] truncate bg-transparent font-semibold text-black focus:outline-none"
-            >
-              {CLINICIANS.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </label>
+        <div className="border-t border-[#D8E3F2] p-3 space-y-2">
+          <div className="rounded-lg border border-[#D8E3F2] bg-[#F7F9FC] px-3 py-2">
+            <p className="text-xs font-bold text-[#172B4D] truncate">{user.full_name}</p>
+            <p className="text-[11px] text-[#64748B] truncate">
+              {user.department_name || user.role_label}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="flex w-full items-center justify-center gap-2 rounded-lg border border-[#D8E3F2] bg-white px-3 py-2 text-xs font-semibold text-[#172B4D] hover:bg-[#C83F45]/10 hover:text-[#C83F45] transition"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            Sign Out
+          </button>
         </div>
       </aside>
 
-      {/* Main Workspace */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-neutral-300 bg-white px-4 py-3 sm:px-6">
+      {/* Main Content */}
+      <div className="flex-1 flex flex-col min-w-0">
+        <header className="sticky top-0 z-20 flex items-center justify-between border-b border-[#D8E3F2] bg-white px-4 sm:px-6 py-3">
           <div className="flex items-center gap-3">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
-              className="rounded-lg border border-neutral-300 p-1.5 text-black hover:bg-neutral-100 lg:hidden"
-              aria-label="Open navigation sidebar"
+              className="rounded-lg border border-[#D8E3F2] p-1.5 text-[#172B4D] lg:hidden"
+              aria-label="Open navigation"
             >
               <Menu className="h-5 w-5" />
             </button>
-            <h2 className="text-sm font-bold text-black">
-              {activeView === "intake"
-                ? "Multimodal Clinical Intake & Synthesis"
-                : "Live Priority Queue & Surge Monitor"}
+            <h2 className="text-sm font-bold text-[#172B4D]">
+              {visibleNav.find((n) => n.key === safeTab)?.label}
             </h2>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2">
+            {["DOCTOR", "SUPER_ADMIN"].includes(user.role) && safeTab === "triage" && (
+              <>
+                <button
+                  type="button"
+                  disabled={simulatingSurge}
+                  onClick={async () => {
+                    setSimulatingSurge(true);
+                    try {
+                      const res = await simulatePatientSurge(user.full_name);
+                      setStatusNotice(res.message);
+                      await refreshTriage();
+                    } finally {
+                      setSimulatingSurge(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg bg-[#2563EB] px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-[#1E40AF]"
+                >
+                  <Zap className="h-3.5 w-3.5" />
+                  {simulatingSurge ? "Simulating..." : "Simulate Surge"}
+                </button>
+                <button
+                  type="button"
+                  disabled={resetting}
+                  onClick={async () => {
+                    setResetting(true);
+                    try {
+                      const res = await resetTriageDemo();
+                      setSelectedRecord(null);
+                      setStatusNotice(res.message);
+                      await refreshTriage();
+                    } finally {
+                      setResetting(false);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg border border-[#D8E3F2] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#172B4D]"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Reset Demo
+                </button>
+              </>
+            )}
             <button
               type="button"
-              disabled={simulatingSurge}
-              onClick={() => void handleSimulateSurge()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
+              onClick={() => {
+                const next = !soundMuted;
+                setSoundMuted(next);
+                setSoundMutedState(next);
+                if (!next) playClick();
+              }}
+              className="inline-flex items-center gap-1 rounded-lg border border-[#D8E3F2] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#172B4D] hover:bg-[#EFF6FF] transition-colors"
+              title={soundMuted ? "Unmute subtle UI sounds" : "Mute UI sounds"}
             >
-              <Zap className="h-3.5 w-3.5" />
-              {simulatingSurge ? "Simulating..." : "Simulate Patient Surge"}
+              {soundMuted ? (
+                <VolumeX className="h-3.5 w-3.5 text-[#64748B]" />
+              ) : (
+                <Volume2 className="h-3.5 w-3.5 text-[#2563EB]" />
+              )}
+              <span className="hidden md:inline">{soundMuted ? "Muted" : "Audio On"}</span>
             </button>
-
-            <button
-              type="button"
-              disabled={resetting}
-              onClick={() => void handleResetDemo()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-300 bg-white px-3 py-2 text-xs font-semibold text-black hover:bg-neutral-100 disabled:opacity-50"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              {resetting ? "Resetting..." : "Reset Demo"}
-            </button>
+            <span className="hidden sm:inline-block rounded-full bg-[#EFF6FF] border border-[#2563EB]/25 px-2.5 py-1 text-[11px] font-semibold text-[#1E40AF]">
+              Synthetic Prototype
+            </span>
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-7xl flex-1 space-y-4 px-4 py-6 sm:px-6">
-          <ErrorBanner error={bannerError} onDismiss={() => setBannerError("")} />
-
+        <main className="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto space-y-5">
+          {bannerError && <ErrorBanner error={bannerError} onDismiss={() => setBannerError("")} />}
           {statusNotice && (
-            <div className="flex items-center justify-between gap-3 rounded-xl border border-blue-300 bg-blue-50 px-4 py-2.5 text-xs font-medium text-blue-950">
-              <span>{statusNotice}</span>
-              <button
-                type="button"
-                onClick={() => setStatusNotice("")}
-                className="font-semibold text-blue-800 hover:underline"
-              >
-                Dismiss
-              </button>
+            <div className="rounded-lg border border-[#2563EB]/30 bg-[#EFF6FF] px-4 py-2 text-xs font-semibold text-[#1E40AF]">
+              {statusNotice}
             </div>
           )}
 
-          {activeView === "intake" ? (
-            <MultimodalIntakeWorkspace
-              staffName={staffName}
-              onTriageCreated={(created) => {
-                setSelectedRecord(created);
-                setStatusNotice(
-                  `Created ${created.triage_code} (${created.triage_level}) in PENDING_VERIFICATION.`
-                );
-                void refreshAll();
-              }}
-            />
-          ) : (
-            <QueueAndSurgeMonitor
-              dashboard={dashboard}
-              loading={loadingQueue}
-              onRefresh={() => void refreshAll()}
-              onSelectRecord={setSelectedRecord}
-            />
-          )}
-        </main>
+          <AnimatePresence mode="wait">
+            <motion.div
+              key={safeTab}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -4 }}
+              transition={{ duration: 0.18, ease: "easeOut" }}
+            >
+              {user.role === "SUPER_ADMIN" && safeTab === "overview" && (
+                <AdminDashboard section={safeTab} onNavigate={setActiveTab} />
+              )}
 
-        <footer className="border-t border-neutral-300 bg-white py-3">
-          <div className="mx-auto flex max-w-7xl items-center justify-center gap-2 px-4 text-center text-xs text-neutral-600">
-            <ShieldAlert className="h-4 w-4 shrink-0 text-blue-700" />
-            <span>
-              Academic Clinical Triage Prototype — Synthetic data only. Mandatory HITL gate:
-              outputs hold at <code>PENDING_VERIFICATION</code> until staff sign-off.
-            </span>
-          </div>
-        </footer>
+              {safeTab === "appointments" && <AppointmentsPanel user={user} />}
+
+              {safeTab.startsWith("patient_") && (
+                <AppointmentsPanel
+                  user={user}
+                  patientSection={safeTab.replace("patient_", "") as "dashboard" | "book" | "appointments" | "payments" | "profile"}
+                />
+              )}
+
+              {safeTab === "inventory" && <PharmacyInventory />}
+
+              {safeTab === "triage" && (
+                <div className="space-y-6 animate-fade-in-up">
+                  <MultimodalIntakeWorkspace
+                    staffName={user.full_name}
+                    onTriageCreated={(created: TriageRecord) => {
+                      setSelectedRecord(created);
+                      void refreshTriage();
+                    }}
+                  />
+                  <QueueAndSurgeMonitor
+                    dashboard={dashboard}
+                    loading={loadingQueue}
+                    onRefresh={refreshTriage}
+                    onSelectRecord={setSelectedRecord}
+                  />
+                </div>
+              )}
+
+              {safeTab === "voice" && <VoiceIntelligencePanel staffName={user.full_name} />}
+
+              {safeTab === "image" && <ImageIntelligencePanel />}
+
+              {safeTab === "video" && <VideoIntelligencePanel />}
+
+              {safeTab === "sensor" && <SensorDashboard />}
+            </motion.div>
+          </AnimatePresence>
+        </main>
       </div>
 
-      <HitlVerificationDrawer
-        record={selectedRecord}
-        staffName={staffName}
-        onClose={() => setSelectedRecord(null)}
-        onVerified={(updated) => {
-          setSelectedRecord(null);
-          setStatusNotice(
-            `${updated.triage_code} marked ${updated.status} in ${updated.recommended_department} by ${updated.verified_by}.`
-          );
-          void refreshAll();
-          setActiveView("queue");
-        }}
+      <AiAssistantDrawer
+        role={user.role}
+        userName={user.full_name}
+        onNavigate={(tab) => setActiveTab(tab as RouteKey)}
       />
+
+      {selectedRecord && (
+        <HitlVerificationDrawer
+          record={selectedRecord}
+          staffName={user.full_name}
+          canApprove={["DOCTOR", "SUPER_ADMIN"].includes(user.role)}
+          onClose={() => setSelectedRecord(null)}
+          onVerified={() => {
+            setSelectedRecord(null);
+            void refreshTriage();
+          }}
+        />
+      )}
     </div>
   );
 }
