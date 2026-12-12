@@ -19,21 +19,20 @@ from sensor_schemas import (
     AlertOut,
     AlertVerifyIn,
     AssetIn,
-    DetectRunResponse,
     AssetOut,
+    AssetStatusOut,
+    DetectRunResponse,
     IngestResponse,
     MetricIn,
     MetricOut,
     ReadingBatchIn,
     ReadingsResponse,
-    SensorAskIn,
-    SensorAskResponse,
     SensorDigestResponse,
     SensorHealthResponse,
 )
 
 from services.sensor_detect import detect  # noqa: E402
-from services.sensor_qa import answer_question, build_digest  # noqa: E402
+from services.sensor_digest import InvalidDateError, build_digest  # noqa: E402
 
 router = APIRouter(prefix="/api/v1/sensor", tags=["Sensor"])
 
@@ -72,6 +71,11 @@ def register_asset(body: AssetIn) -> AssetOut:
 @router.get("/assets", response_model=list[AssetOut])
 def list_assets() -> list[AssetOut]:
     return [AssetOut(**r) for r in sensor_store.list_assets()]
+
+
+@router.get("/assets/status", response_model=list[AssetStatusOut])
+def list_asset_statuses() -> list[AssetStatusOut]:
+    return [AssetStatusOut(**r) for r in sensor_store.list_asset_statuses()]
 
 
 @router.post("/metrics", response_model=MetricOut, status_code=201, dependencies=[Depends(require_api_key)])
@@ -196,13 +200,73 @@ def verify_alert(alert_id: int, body: AlertVerifyIn) -> AlertOut:
     return AlertOut(**payload)
 
 
-@router.post("/ask", response_model=SensorAskResponse)
-def ask_sensor_qa(body: SensorAskIn) -> SensorAskResponse:
-    """Answer facility telemetry questions using a structured query plan over stored sensor data."""
-    return answer_question(body.question, window_hours_override=body.window_hours)
-
-
 @router.get("/digest", response_model=SensorDigestResponse)
-def get_sensor_digest(hours: int = Query(default=24, ge=1, le=720)) -> SensorDigestResponse:
-    """Return a facility telemetry digest covering assets, readings, and open alerts."""
-    return build_digest(hours)
+def get_sensor_digest(
+    date: str | None = Query(default=None, description="Optional UTC date YYYY-MM-DD; defaults to last 24h"),
+) -> SensorDigestResponse:
+    """Return a deterministic, read-only daily telemetry digest."""
+    try:
+        return build_digest(date)
+    except InvalidDateError as exc:
+        raise _err(400, "INVALID_DATE", str(exc), date=date) from exc
+
+
+# ---- demo reset: clears sensor.db readings and alerts only ------------------
+from pydantic import BaseModel as _BaseModel, Field as _Field  # noqa: E402
+
+import sensor_reset  # noqa: E402
+
+
+class DemoResetIn(_BaseModel):
+    confirm: bool = False
+    staff_name: str = _Field(min_length=1, max_length=80)
+    reseed: bool = True  # after clearing, load fresh simulated data and run detection
+
+
+class _ResetAuditError(Exception):
+    pass
+
+
+@router.post("/demo/reset", dependencies=[Depends(require_api_key)])
+def reset_sensor_demo(body: DemoResetIn) -> dict:
+    """Clear sensor readings and alerts (assets and metrics are kept). Audit-logged."""
+    if body.confirm is not True:
+        raise _err(400, "CONFIRMATION_REQUIRED", "Set confirm to true to clear sensor readings and alerts.")
+    staff = body.staff_name.strip()
+    if not staff:
+        raise _err(400, "STAFF_NAME_REQUIRED", "staff_name must not be blank.")
+
+    def _audit(readings_deleted: int, alerts_deleted: int) -> None:
+        try:
+            database.record_audit_entry(
+                staff_name=staff,
+                action="SENSOR_DEMO_RESET",
+                target_id="SENSOR-DEMO",
+                notes=f"Cleared {readings_deleted} readings and {alerts_deleted} alerts from sensor.db; assets and metrics kept.",
+            )
+        except Exception as exc:
+            raise _ResetAuditError(str(exc)) from exc
+
+    try:
+        result = sensor_reset.reset_sensor_data(_audit)
+    except _ResetAuditError as exc:
+        raise _err(
+            500,
+            "AUDIT_LOG_FAILED",
+            "Failed to record audit entry; nothing was cleared.",
+            detail=str(exc),
+        ) from exc
+
+    if not body.reseed:
+        return result
+    try:
+        result.update(sensor_reset.reseed_demo_data())
+    except sensor_reset.ReseedError as exc:
+        raise _err(
+            500,
+            "RESEED_FAILED",
+            "Readings and alerts were cleared, but loading fresh demo data failed. "
+            "Run: python adapters\\simulator.py --minutes 1440",
+            detail=str(exc),
+        ) from exc
+    return result

@@ -5,6 +5,7 @@ import {
   RotateCcw,
   ShieldAlert,
   Stethoscope,
+  Thermometer,
   UserCheck,
   Zap,
   X,
@@ -15,13 +16,14 @@ import {
   resetTriageDemo,
   simulatePatientSurge,
 } from "./api/hospiqApi";
+import FacilityCommandTab from "./components/FacilityCommandTab";
 import HitlVerificationDrawer from "./components/HitlVerificationDrawer";
 import MultimodalIntakeWorkspace from "./components/MultimodalIntakeWorkspace";
 import QueueAndSurgeMonitor from "./components/QueueAndSurgeMonitor";
 import { ErrorBanner } from "./components/StatusFeedback";
 import type { QueueDashboardResponse, TriageRecord } from "./types/hospiq";
 
-type WorkspaceView = "intake" | "queue";
+type WorkspaceView = "intake" | "queue" | "facility";
 
 const CLINICIANS = [
   "Dr. A. Sharma",
@@ -180,6 +182,24 @@ export default function App() {
             )}
           </button>
 
+          <button
+            type="button"
+            onClick={() => {
+              setActiveView("facility");
+              setSidebarOpen(false);
+            }}
+            className={`flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left text-sm font-semibold transition ${
+              activeView === "facility"
+                ? "bg-blue-700 text-white"
+                : "text-neutral-800 hover:bg-blue-50 hover:text-blue-900"
+            }`}
+          >
+            <span className="flex items-center gap-2.5">
+              <Thermometer className="h-4 w-4 shrink-0" />
+              <span>Facility Command</span>
+            </span>
+          </button>
+
           <div className="pt-4">
             <div className="rounded-xl border border-neutral-300 bg-neutral-50 p-3 text-xs space-y-1.5">
               <p className="font-bold text-black">Live Queue Snapshot</p>
@@ -241,7 +261,9 @@ export default function App() {
             <h2 className="text-sm font-bold text-black">
               {activeView === "intake"
                 ? "Multimodal Clinical Intake & Synthesis"
-                : "Live Priority Queue & Surge Monitor"}
+                : activeView === "queue"
+                  ? "Live Priority Queue & Surge Monitor"
+                  : "Facility Command & Cold-Chain Telemetry"}
             </h2>
           </div>
 
@@ -295,13 +317,15 @@ export default function App() {
                 void refreshAll();
               }}
             />
-          ) : (
+          ) : activeView === "queue" ? (
             <QueueAndSurgeMonitor
               dashboard={dashboard}
               loading={loadingQueue}
               onRefresh={() => void refreshAll()}
               onSelectRecord={setSelectedRecord}
             />
+          ) : (
+            <FacilityCommandTab staffName={staffName} />
           )}
         </main>
 

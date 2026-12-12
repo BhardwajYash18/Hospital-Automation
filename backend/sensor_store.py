@@ -161,6 +161,74 @@ def list_assets() -> list[dict]:
         return [dict(r) for r in c.execute("SELECT * FROM sensor_assets ORDER BY asset_id")]
 
 
+def list_asset_statuses() -> list[dict]:
+    """Return each registered asset with its latest reading(s), open alert count, and status."""
+    with _conn() as c:
+        assets = [dict(r) for r in c.execute("SELECT * FROM sensor_assets ORDER BY asset_id")]
+        reading_rows = [
+            dict(r)
+            for r in c.execute(
+                "SELECT asset_id, metric, value, ts, unit, quality "
+                "FROM sensor_readings WHERE quality != 'missing' ORDER BY ts ASC, id ASC"
+            )
+        ]
+        open_rows = [
+            dict(r)
+            for r in c.execute(
+                "SELECT asset_id, severity FROM sensor_alerts WHERE status = 'open'"
+            )
+        ]
+
+    latest_by_asset_metric: dict[str, dict[str, dict]] = {}
+    latest_overall: dict[str, dict] = {}
+    for r in reading_rows:
+        aid = r["asset_id"]
+        item = {
+            "metric": r["metric"],
+            "value": r["value"],
+            "ts": r["ts"],
+            "unit": r["unit"],
+            "quality": r["quality"],
+        }
+        latest_by_asset_metric.setdefault(aid, {})[r["metric"]] = item
+        latest_overall[aid] = item
+
+    open_counts: dict[str, int] = {}
+    has_critical: set[str] = set()
+    for a in open_rows:
+        aid = a["asset_id"]
+        open_counts[aid] = open_counts.get(aid, 0) + 1
+        if a["severity"] == "CRITICAL":
+            has_critical.add(aid)
+
+    out = []
+    for a in assets:
+        aid = a["asset_id"]
+        n_open = open_counts.get(aid, 0)
+        latest = latest_overall.get(aid)
+        if latest is None:
+            status = "NO_DATA"
+        elif aid in has_critical:
+            status = "CRITICAL"
+        elif n_open > 0:
+            status = "WARNING"
+        else:
+            status = "OK"
+        out.append(
+            {
+                "asset_id": aid,
+                "asset_type": a["asset_type"],
+                "name": a["name"],
+                "location": a["location"],
+                "status": status,
+                "open_alerts": n_open,
+                "latest_reading": latest,
+                "latest_readings": latest_by_asset_metric.get(aid, {}),
+            }
+        )
+    return out
+
+
 def unknown_assets(ids: set[str]) -> list[str]:
     with _conn() as c:
         known = {r[0] for r in c.execute("SELECT asset_id FROM sensor_assets")}
@@ -366,6 +434,8 @@ def query_readings_window(
     asset_id: str | None = None,
     asset_type: str | None = None,
     metric: str | None = None,
+    until_iso: str | None = None,
+    until_exclusive: bool = False,
 ) -> list[dict]:
     sql = (
         "SELECT r.asset_id, a.asset_type, a.name AS asset_name, a.location, "
@@ -374,6 +444,10 @@ def query_readings_window(
         "WHERE r.quality != 'missing' AND r.ts >= ?"
     )
     args: list = [since_iso]
+    if until_iso:
+        op = "<" if until_exclusive else "<="
+        sql += f" AND r.ts {op} ?"
+        args.append(until_iso)
     for col, val in (("r.asset_id", asset_id), ("a.asset_type", asset_type), ("r.metric", metric)):
         if val:
             sql += f" AND {col}=?"
@@ -390,6 +464,8 @@ def query_alerts_window(
     metric: str | None = None,
     status: str | None = None,
     limit: int = 200,
+    until_iso: str | None = None,
+    until_exclusive: bool = False,
 ) -> list[dict]:
     sql = (
         "SELECT al.*, a.asset_type FROM sensor_alerts al "
@@ -399,6 +475,10 @@ def query_alerts_window(
     if since_iso:
         sql += " AND al.detected_ts >= ?"
         args.append(since_iso)
+    if until_iso:
+        op = "<" if until_exclusive else "<="
+        sql += f" AND al.detected_ts {op} ?"
+        args.append(until_iso)
     for col, val in (
         ("al.asset_id", asset_id),
         ("a.asset_type", asset_type),
@@ -412,3 +492,20 @@ def query_alerts_window(
     args.append(limit)
     with _conn() as c:
         return [_alert_row(r) for r in c.execute(sql, args)]
+
+
+def query_decisions_window(
+    since_iso: str,
+    until_iso: str,
+    until_exclusive: bool = False,
+    limit: int = 500,
+) -> list[dict]:
+    op = "<" if until_exclusive else "<="
+    sql = (
+        "SELECT * FROM sensor_alerts "
+        "WHERE status IN ('approved', 'dismissed') AND verified_at IS NOT NULL "
+        f"AND verified_at >= ? AND verified_at {op} ? "
+        "ORDER BY verified_at DESC LIMIT ?"
+    )
+    with _conn() as c:
+        return [_alert_row(r) for r in c.execute(sql, (since_iso, until_iso, limit))]

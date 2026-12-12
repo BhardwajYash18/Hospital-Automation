@@ -314,3 +314,31 @@ def test_detect_rerun_keeps_verified_alerts(client):
     assert by_id[crit["id"]]["verified_at"] == r_app["verified_at"]
     assert by_id[crit["id"]]["notes"] == "Verified"
     assert by_id[warn["id"]]["status"] == "dismissed"
+
+
+def test_assets_status_endpoint(client):
+    assert client.get(f"{R}/assets/status").json() == []
+
+    client.post(f"{R}/assets", json=FRIDGE)
+    client.post(f"{R}/assets", json={"asset_id": "FZ-01", "asset_type": "freezer", "name": "Freezer 1", "location": "Lab"})
+
+    initial = {a["asset_id"]: a for a in client.get(f"{R}/assets/status").json()}
+    assert initial["VF-01"]["status"] == "NO_DATA" and initial["VF-01"]["latest_reading"] is None
+    assert initial["FZ-01"]["status"] == "NO_DATA" and initial["FZ-01"]["open_alerts"] == 0
+
+    _seed_fridge_alerts(client)
+    client.post(f"{R}/readings", json={"readings": [
+        {"asset_id": "FZ-01", "metric": "temperature_c", "value": -20.5, "ts": "2026-12-11T08:07:00Z"},
+    ]})
+
+    active = {a["asset_id"]: a for a in client.get(f"{R}/assets/status").json()}
+    assert active["VF-01"]["status"] == "CRITICAL" and active["VF-01"]["open_alerts"] == 2
+    assert active["VF-01"]["latest_reading"]["value"] == 9.5
+    assert active["FZ-01"]["status"] == "OK" and active["FZ-01"]["open_alerts"] == 0
+    assert active["FZ-01"]["latest_reading"]["value"] == -20.5
+
+    for alert in client.get(f"{R}/alerts", params={"asset_id": "VF-01", "status": "open"}).json():
+        client.patch(f"{R}/alerts/{alert['id']}/verify", json={"action": "approve", "staff_name": "Dr. Rao"})
+
+    cleared = {a["asset_id"]: a for a in client.get(f"{R}/assets/status").json()}
+    assert cleared["VF-01"]["status"] == "OK" and cleared["VF-01"]["open_alerts"] == 0

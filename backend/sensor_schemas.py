@@ -27,6 +27,25 @@ class AssetOut(AssetIn):
     created_at: str
 
 
+class AssetLatestReading(BaseModel):
+    metric: str
+    value: float
+    ts: str
+    unit: str | None = None
+    quality: Quality
+
+
+class AssetStatusOut(BaseModel):
+    asset_id: str
+    asset_type: str
+    name: str
+    location: str
+    status: Literal["OK", "WARNING", "CRITICAL", "NO_DATA"]
+    open_alerts: int
+    latest_reading: AssetLatestReading | None = None
+    latest_readings: dict[str, AssetLatestReading] = Field(default_factory=dict)
+
+
 class MetricIn(BaseModel):
     name: str = Field(min_length=1, max_length=48, pattern=_NAME)
     unit: str = Field(min_length=1, max_length=16)
@@ -135,68 +154,71 @@ class DetectRunResponse(BaseModel):
     updated: int
 
 
-QaTool = Literal[
-    "get_alerts",
-    "get_excursions",
-    "get_asset_status",
-    "get_readings_summary",
-    "daily_digest",
-]
+class DigestPeriod(BaseModel):
+    start: str
+    end: str
 
 
-class SensorQueryPlan(BaseModel):
-    tool: QaTool = "get_alerts"
-    asset_id: str | None = None
-    asset_type: str | None = None
-    metric: str | None = None
-    status: Literal["open", "approved", "dismissed"] | None = None
-    window_hours: int = Field(default=24, ge=1, le=720)
+class DigestTotals(BaseModel):
+    readings_received: int
+    alerts_raised: int
+    by_severity: dict[str, int]
+    by_check_type: dict[str, int]
 
 
-class SensorAskIn(BaseModel):
-    question: str = Field(min_length=1, max_length=500)
-    window_hours: int | None = Field(default=None, ge=1, le=720)
-
-    @field_validator("question", mode="before")
-    @classmethod
-    def _strip_question(cls, v):
-        return v.strip() if isinstance(v, str) else v
-
-
-class SensorAskResponse(BaseModel):
-    question: str
-    answer: str
-    plan: SensorQueryPlan
-    evidence: list[dict]
-    row_count: int
-    source_mode: Literal["gemini", "offline_fallback"]
-    evidence_ref: str
-
-
-class AssetDigestItem(BaseModel):
+class AssetDigestSummary(BaseModel):
     asset_id: str
     asset_type: str
     name: str
     location: str
-    status: Literal["NORMAL", "WARNING", "CRITICAL"]
-    open_alerts: int
-    readings_count: int
-    metrics: dict[str, dict]
+    alert_count: int
+    minutes_out_of_range: float
+    last_reading_time: str | None = None
+    status: Literal["OK", "WARNING", "CRITICAL", "NO_DATA"]
+
+
+class DigestDecisionItem(BaseModel):
+    alert_id: int
+    asset_id: str
+    metric: str
+    rule: str
+    action: Literal["approved", "dismissed"]
+    staff_name: str
+    verified_at: str
+    notes: str | None = None
+
+
+class DigestDecisions(BaseModel):
+    approved: int
+    dismissed: int
+    items: list[DigestDecisionItem]
+
+
+class StillOpenAlertItem(BaseModel):
+    id: int
+    asset_id: str
+    metric: str
+    rule: str
+    severity: Literal["CRITICAL", "WARNING", "INFO"]
+    triage_level: TriageLevel
+    detected_ts: str
+    older_than_1h: bool
+    message: str
+
+
+class DataGapItem(BaseModel):
+    metric: str
+    start_ts: str
+    end_ts: str | None = None
+    duration_minutes: float
+    message: str
 
 
 class SensorDigestResponse(BaseModel):
-    window_hours: int
-    window_start: str
-    window_end: str
-    assets_monitored: int
-    readings_count: int
-    alerts_total: int
-    alerts_open: int
-    alerts_approved: int
-    alerts_dismissed: int
-    by_triage_level: dict[str, int]
-    asset_summaries: list[AssetDigestItem]
-    top_alerts: list[AlertOut]
-    narrative: str
-    source_mode: Literal["gemini", "offline_fallback"]
-    evidence_ref: str
+    period: DigestPeriod
+    totals: DigestTotals
+    per_asset: list[AssetDigestSummary]
+    decisions: DigestDecisions
+    still_open: list[StillOpenAlertItem]
+    data_gaps: dict[str, list[DataGapItem]]
+    headline: str
