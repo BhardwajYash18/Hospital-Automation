@@ -114,7 +114,7 @@ def query_odour_logs(question: str, api_key: Optional[str] = None) -> dict:
     res = local_vars.get("result", "No result")
 
     answer = _ask_gemini(
-        f"Answer concisely using ONLY this hospital odour telemetry data:\nQuestion: {question}\nData:\n{res}",
+        f"Explain in clear plain English what any H2S (tissue decay), NH3 (sanitation/waste), or VOC (chemical/biohazard fumes) values mean clinically and state the recommended action using ONLY this data:\nQuestion: {question}\nData:\n{res}",
         api_key,
     )
     return {
