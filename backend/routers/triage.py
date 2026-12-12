@@ -120,9 +120,31 @@ def _row_to_triage_record(row: dict[str, Any]) -> TriageRecord:
     )
 
 
+def _extract_patient_symptom_text(raw_transcript: str) -> str:
+    """Ignore [Clinician] intake questions when speaker-role tags are present."""
+    lines = [ln.strip() for ln in raw_transcript.splitlines() if ln.strip()]
+    has_role_tags = any(
+        ln.startswith(("[Clinician]", "[Patient]", "[Companion]")) for ln in lines
+    )
+    if not has_role_tags:
+        return raw_transcript.lower()
+
+    kept: list[str] = []
+    for ln in lines:
+        if ln.startswith("[Clinician]"):
+            continue
+        for prefix in ("[Patient]", "[Companion]"):
+            if ln.startswith(prefix):
+                ln = ln[len(prefix) :].strip()
+                break
+        if ln:
+            kept.append(ln)
+    return " ".join(kept).lower()
+
+
 def _offline_synthesize(req: TriageSynthesizeRequest) -> TriageSynthesisLLMOutput:
     """Deterministic clinical scoring fallback combining Voice + Image + Video rules."""
-    text = (req.voice_transcript or "").lower()
+    text = _extract_patient_symptom_text(req.voice_transcript or "")
     img = req.image_result
     vid = req.video_result
 

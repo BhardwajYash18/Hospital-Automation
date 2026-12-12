@@ -1,50 +1,13 @@
 import { Loader2, Mic, MicOff, Radio, Square } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { transcribeLiveVoice } from "../api/hospiqApi";
-
-interface SpeechRecognitionAlternativeLike {
-  transcript?: string;
-}
-
-interface SpeechRecognitionResultLike {
-  isFinal?: boolean;
-  0?: SpeechRecognitionAlternativeLike;
-}
-
-interface SpeechRecognitionEventLike {
-  resultIndex?: number;
-  results?: ArrayLike<SpeechRecognitionResultLike>;
-}
-
-interface SpeechRecognitionInstance {
-  continuous: boolean;
-  interimResults: boolean;
-  lang: string;
-  onaudiostart: (() => void) | null;
-  onsoundstart: (() => void) | null;
-  onspeechstart: (() => void) | null;
-  onspeechend: (() => void) | null;
-  onsoundend: (() => void) | null;
-  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
-  onerror: ((event: { error?: string }) => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-  abort?: () => void;
-}
-
-type SpeechRecognitionConstructor = new () => SpeechRecognitionInstance;
-
-declare global {
-  interface Window {
-    SpeechRecognition?: SpeechRecognitionConstructor;
-    webkitSpeechRecognition?: SpeechRecognitionConstructor;
-  }
-}
+import type { SpeakerRole, SpeakerSegment } from "../types/hospiq";
 
 interface LiveVoiceRecorderProps {
   currentText: string;
   onTextChange: (nextText: string) => void;
+  segments?: SpeakerSegment[];
+  onSegmentsChange?: (nextSegments: SpeakerSegment[]) => void;
   onListeningStop?: (finalText: string) => void;
   onEngineUsed?: (engine: string) => void;
   staffName?: string;
@@ -54,11 +17,60 @@ interface LiveVoiceRecorderProps {
 
 const VAD_RMS_THRESHOLD = 0.02;
 const BAR_COUNT = 16;
+const PARTIAL_INTERVAL_MS = 3500;
+const PARTIAL_MAX_SECONDS = 15;
+const MIN_PARTIAL_SECONDS = 0.8;
+
+const ROLE_ORDER: SpeakerRole[] = ["Clinician", "Patient", "Companion"];
+const ROLE_BADGE_STYLE: Record<SpeakerRole, string> = {
+  Clinician: "border-blue-300 bg-blue-50 text-blue-900 hover:bg-blue-100",
+  Patient: "border-black bg-black text-white hover:bg-neutral-800",
+  Companion: "border-neutral-400 bg-white text-black hover:bg-neutral-100",
+};
 
 function formatTimer(totalSeconds: number): string {
   const mins = Math.floor(totalSeconds / 60);
   const secs = totalSeconds % 60;
   return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
+}
+
+function formatSegSec(sec: number): string {
+  const mins = Math.floor(sec / 60);
+  const rem = (sec % 60).toFixed(1).padStart(4, "0");
+  return `${String(mins).padStart(2, "0")}:${rem}`;
+}
+
+function formatSegmentsToTranscript(segs: SpeakerSegment[]): string {
+  return segs
+    .filter((s) => s.text.trim().length > 0)
+    .map((s) => `[${s.role}] ${s.text.trim()}`)
+    .join("\n");
+}
+
+function sliceLatestSeconds(
+  chunks: Float32Array[],
+  sampleRate: number,
+  maxSeconds: number
+): { sliced: Float32Array[]; totalSamples: number } {
+  const maxSamples = Math.floor(sampleRate * maxSeconds);
+  const collected: Float32Array[] = [];
+  let count = 0;
+
+  for (let i = chunks.length - 1; i >= 0; i -= 1) {
+    const c = chunks[i];
+    if (count + c.length >= maxSamples) {
+      const keep = maxSamples - count;
+      if (keep > 0) {
+        collected.unshift(c.subarray(c.length - keep));
+        count += keep;
+      }
+      break;
+    }
+    collected.unshift(c);
+    count += c.length;
+  }
+
+  return { sliced: collected, totalSamples: count };
 }
 
 function encodeWav16kMono(chunks: Float32Array[], sourceSampleRate: number): Blob {
@@ -108,25 +120,29 @@ function encodeWav16kMono(chunks: Float32Array[], sourceSampleRate: number): Blo
 export default function LiveVoiceRecorder({
   currentText,
   onTextChange,
+  segments: controlledSegments,
+  onSegmentsChange,
   onListeningStop,
   onEngineUsed,
   staffName = "Dr. A. Sharma",
   disabled = false,
-  label = "Live Speech-to-Text Dictation",
+  label = "Live Streaming Diarization & Dictation",
 }: LiveVoiceRecorderProps) {
   const [isListening, setIsListening] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
+  const [isStreamingPartial, setIsStreamingPartial] = useState(false);
   const [voiceDetected, setVoiceDetected] = useState(false);
-  const [modeLabel, setModeLabel] = useState<"browser" | "server">("browser");
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [levels, setLevels] = useState<number[]>(() => Array(BAR_COUNT).fill(8));
-  const [interimSnippet, setInterimSnippet] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
+  const [localSegments, setLocalSegments] = useState<SpeakerSegment[]>([]);
+
+  const activeSegments = controlledSegments ?? localSegments;
 
   const isMountedRef = useRef(true);
   const isStartingRef = useRef(false);
-  const activeModeRef = useRef<"browser" | "server" | null>(null);
-  const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
+  const isChunkInFlightRef = useRef(false);
+  const partialAbortRef = useRef<AbortController | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const processorRef = useRef<ScriptProcessorNode | null>(null);
@@ -134,15 +150,10 @@ export default function LiveVoiceRecorder({
   const sampleRateRef = useRef(16000);
   const timerRef = useRef<number | null>(null);
   const meterTimerRef = useRef<number | null>(null);
+  const partialTimerRef = useRef<number | null>(null);
   const baseTextRef = useRef("");
+  const baseSegmentsRef = useRef<SpeakerSegment[]>([]);
   const latestFullTextRef = useRef("");
-  const manualStopRef = useRef(false);
-  const speechActiveRef = useRef(false);
-
-  const SpeechRecCtor =
-    typeof window !== "undefined"
-      ? window.SpeechRecognition || window.webkitSpeechRecognition
-      : undefined;
 
   const stopAllHardware = useCallback(() => {
     if (timerRef.current !== null) {
@@ -153,48 +164,30 @@ export default function LiveVoiceRecorder({
       window.clearInterval(meterTimerRef.current);
       meterTimerRef.current = null;
     }
-    if (recognitionRef.current) {
-      try {
-        recognitionRef.current.onresult = null;
-        recognitionRef.current.onerror = null;
-        recognitionRef.current.onend = null;
-        recognitionRef.current.stop();
-      } catch {
-        // ignore stop race
-      }
-      recognitionRef.current = null;
+    if (partialTimerRef.current !== null) {
+      window.clearInterval(partialTimerRef.current);
+      partialTimerRef.current = null;
     }
     if (processorRef.current) {
       try {
-        processorRef.current.onaudioprocess = null;
         processorRef.current.disconnect();
       } catch {
-        // ignore
+        // Ignore disconnect error
       }
+      processorRef.current.onaudioprocess = null;
       processorRef.current = null;
     }
+    if (audioContextRef.current) {
+      void audioContextRef.current.close().catch(() => {});
+      audioContextRef.current = null;
+    }
     if (streamRef.current) {
-      streamRef.current.getTracks().forEach((t) => {
-        try {
-          t.stop();
-        } catch {
-          // ignore
-        }
-      });
+      streamRef.current.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     }
-    if (audioContextRef.current) {
-      const ctx = audioContextRef.current;
-      audioContextRef.current = null;
-      if (ctx.state !== "closed") {
-        ctx.close().catch(() => {});
-      }
-    }
-    speechActiveRef.current = false;
-    activeModeRef.current = null;
+    pcmChunksRef.current = [];
     if (isMountedRef.current) {
       setVoiceDetected(false);
-      setInterimSnippet("");
       setLevels(Array(BAR_COUNT).fill(8));
     }
   }, []);
@@ -203,17 +196,113 @@ export default function LiveVoiceRecorder({
     isMountedRef.current = true;
     return () => {
       isMountedRef.current = false;
+      partialAbortRef.current?.abort();
       stopAllHardware();
     };
   }, [stopAllHardware]);
 
-  const startServerMicFallback = useCallback(async () => {
+  const commitSegments = useCallback(
+    (next: SpeakerSegment[]) => {
+      setLocalSegments(next);
+      onSegmentsChange?.(next);
+      const formatted = formatSegmentsToTranscript(next);
+      latestFullTextRef.current = formatted;
+      onTextChange(formatted);
+    },
+    [onSegmentsChange, onTextChange]
+  );
+
+  const cycleSegmentRole = (index: number) => {
+    if (isListening || isTranscribing) return;
+    const next = activeSegments.map((seg, idx) => {
+      if (idx !== index) return seg;
+      const curPos = ROLE_ORDER.indexOf(seg.role);
+      const nextRole = ROLE_ORDER[(curPos + 1) % ROLE_ORDER.length];
+      return { ...seg, role: nextRole };
+    });
+    commitSegments(next);
+  };
+
+  const updateSegmentText = (index: number, nextText: string) => {
+    if (isListening || isTranscribing) return;
+    const next = activeSegments.map((seg, idx) =>
+      idx === index ? { ...seg, text: nextText } : seg
+    );
+    commitSegments(next);
+  };
+
+  const sendPartialChunk = useCallback(async () => {
+    if (!isMountedRef.current || isChunkInFlightRef.current) return;
+    const sr = sampleRateRef.current;
+    const { sliced, totalSamples } = sliceLatestSeconds(
+      pcmChunksRef.current,
+      sr,
+      PARTIAL_MAX_SECONDS
+    );
+    if (totalSamples < Math.floor(sr * MIN_PARTIAL_SECONDS)) return;
+
+    const controller = new AbortController();
+    partialAbortRef.current = controller;
+    isChunkInFlightRef.current = true;
+    setIsStreamingPartial(true);
+
+    try {
+      const wavBlob = encodeWav16kMono(sliced, sr);
+      const chunkFile = new File([wavBlob], "live_stream_chunk.wav", { type: "audio/wav" });
+      const res = await transcribeLiveVoice(chunkFile, staffName, {
+        partial: true,
+        signal: controller.signal,
+      });
+      if (!isMountedRef.current || controller.signal.aborted) return;
+
+      if (res.engine && onEngineUsed) {
+        onEngineUsed(res.engine);
+      }
+
+      const partialSegs = res.segments || [];
+      if (partialSegs.length > 0) {
+        const mergedSegs = [...baseSegmentsRef.current, ...partialSegs];
+        setLocalSegments(mergedSegs);
+        onSegmentsChange?.(mergedSegs);
+        const formatted = formatSegmentsToTranscript(mergedSegs);
+        latestFullTextRef.current = formatted;
+        onTextChange(formatted);
+      } else if (res.transcript.trim()) {
+        const combined = [baseTextRef.current, res.transcript.trim()]
+          .filter(Boolean)
+          .join("\n")
+          .trim();
+        latestFullTextRef.current = combined;
+        onTextChange(combined);
+      }
+    } catch {
+      // Partial chunk cancellations/transient drops do not interrupt live recording
+    } finally {
+      if (partialAbortRef.current === controller) {
+        partialAbortRef.current = null;
+      }
+      isChunkInFlightRef.current = false;
+      if (isMountedRef.current) {
+        setIsStreamingPartial(false);
+      }
+    }
+  }, [onEngineUsed, onSegmentsChange, onTextChange, staffName]);
+
+  const startListening = async () => {
+    if (isStartingRef.current || isListening || isTranscribing) return;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       setErrorMessage(
-        "Microphone capture is unavailable in this browser context. Please type in the box below."
+        "Microphone capture is unavailable in this browser context. Upload a .wav file or type below."
       );
       return;
     }
+
+    isStartingRef.current = true;
+    setErrorMessage("");
+    baseTextRef.current = currentText.trim();
+    baseSegmentsRef.current = currentText.trim() ? [...activeSegments] : [];
+    latestFullTextRef.current = baseTextRef.current;
+    setElapsedSeconds(0);
 
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -256,8 +345,6 @@ export default function LiveVoiceRecorder({
       silentGain.connect(audioCtx.destination);
       processorRef.current = processor;
 
-      activeModeRef.current = "server";
-      setModeLabel("server");
       setIsListening(true);
 
       timerRef.current = window.setInterval(() => {
@@ -276,6 +363,10 @@ export default function LiveVoiceRecorder({
           })
         );
       }, 100);
+
+      partialTimerRef.current = window.setInterval(() => {
+        void sendPartialChunk();
+      }, PARTIAL_INTERVAL_MS);
     } catch (err) {
       stopAllHardware();
       const msg =
@@ -287,33 +378,44 @@ export default function LiveVoiceRecorder({
               ? err.message
               : "Unable to open microphone.";
       setErrorMessage(msg);
+    } finally {
+      isStartingRef.current = false;
     }
-  }, [stopAllHardware]);
+  };
 
   const stopListening = useCallback(async () => {
-    manualStopRef.current = true;
-    const mode = activeModeRef.current;
-    const capturedChunks = mode === "server" ? [...pcmChunksRef.current] : [];
+    partialAbortRef.current?.abort();
+    partialAbortRef.current = null;
+    isChunkInFlightRef.current = false;
+    setIsStreamingPartial(false);
+
+    const capturedChunks = [...pcmChunksRef.current];
     const capturedRate = sampleRateRef.current;
 
     stopAllHardware();
     if (isMountedRef.current) setIsListening(false);
 
-    if (mode === "server" && capturedChunks.length > 0) {
+    if (capturedChunks.length > 0) {
       setIsTranscribing(true);
       setErrorMessage("");
       try {
         const wavBlob = encodeWav16kMono(capturedChunks, capturedRate);
         const wavFile = new File([wavBlob], "live_dictation.wav", { type: "audio/wav" });
-        const res = await transcribeLiveVoice(wavFile, staffName);
+        const res = await transcribeLiveVoice(wavFile, staffName, { partial: false });
         if (res.engine && onEngineUsed && isMountedRef.current) {
           onEngineUsed(res.engine);
         }
-        const spoken = (res.transcript || "").trim();
-        if (spoken && isMountedRef.current) {
-          const combined = [baseTextRef.current, spoken].filter(Boolean).join(" ").trim();
-          latestFullTextRef.current = combined;
-          onTextChange(combined);
+        const finalSegs = res.segments || [];
+        if (finalSegs.length > 0 && isMountedRef.current) {
+          const merged = [...baseSegmentsRef.current, ...finalSegs];
+          commitSegments(merged);
+        } else {
+          const spoken = (res.transcript || "").trim();
+          if (spoken && isMountedRef.current) {
+            const combined = [baseTextRef.current, spoken].filter(Boolean).join("\n").trim();
+            latestFullTextRef.current = combined;
+            onTextChange(combined);
+          }
         }
       } catch (err) {
         if (isMountedRef.current) {
@@ -331,155 +433,16 @@ export default function LiveVoiceRecorder({
     if (onListeningStop) {
       onListeningStop(latestFullTextRef.current);
     }
-  }, [onListeningStop, onTextChange, onEngineUsed, staffName, stopAllHardware]);
+  }, [
+    commitSegments,
+    onEngineUsed,
+    onListeningStop,
+    onTextChange,
+    staffName,
+    stopAllHardware,
+  ]);
 
-  const startBrowserSpeech = useCallback(
-    (lang: string): boolean => {
-      if (!SpeechRecCtor) return false;
-      try {
-        const recognition = new SpeechRecCtor();
-        recognition.continuous = true;
-        recognition.interimResults = true;
-        recognition.lang = lang;
-
-        recognition.onaudiostart = () => {
-          if (!isMountedRef.current) return;
-          activeModeRef.current = "browser";
-          setModeLabel("browser");
-          setIsListening(true);
-        };
-
-        recognition.onsoundstart = () => {
-          speechActiveRef.current = true;
-          if (isMountedRef.current) setVoiceDetected(true);
-        };
-
-        recognition.onspeechstart = () => {
-          speechActiveRef.current = true;
-          if (isMountedRef.current) setVoiceDetected(true);
-        };
-
-        recognition.onspeechend = () => {
-          speechActiveRef.current = false;
-          if (isMountedRef.current) setVoiceDetected(false);
-        };
-
-        recognition.onsoundend = () => {
-          speechActiveRef.current = false;
-          if (isMountedRef.current) setVoiceDetected(false);
-        };
-
-        recognition.onresult = (event) => {
-          if (!isMountedRef.current || !event?.results) return;
-          let sessionFinal = "";
-          let sessionInterim = "";
-          for (let i = 0; i < event.results.length; i += 1) {
-            const item = event.results[i];
-            const phrase = item?.[0]?.transcript;
-            if (!phrase) continue;
-            if (item.isFinal) {
-              sessionFinal += `${phrase.trim()} `;
-            } else {
-              sessionInterim += `${phrase} `;
-            }
-          }
-          const cleanFinal = sessionFinal.trim();
-          const cleanInterim = sessionInterim.trim();
-          setInterimSnippet(cleanInterim);
-
-          const combined = [baseTextRef.current, cleanFinal, cleanInterim]
-            .filter(Boolean)
-            .join(" ")
-            .replace(/\s{2,}/g, " ")
-            .trim();
-          latestFullTextRef.current = combined;
-          onTextChange(combined);
-        };
-
-        recognition.onerror = (ev) => {
-          const code = ev?.error || "";
-          if (!isMountedRef.current) return;
-
-          if (code === "no-speech" || code === "aborted") {
-            return;
-          }
-          if (code === "language-not-supported" && lang !== "en-US") {
-            stopAllHardware();
-            if (startBrowserSpeech("en-US")) return;
-          }
-          if (
-            code === "network" ||
-            code === "service-not-allowed" ||
-            code === "audio-capture"
-          ) {
-            // Browser cloud speech unavailable or mic conflict -> switch cleanly to backend mic fallback
-            stopAllHardware();
-            setIsListening(false);
-            void startServerMicFallback();
-            return;
-          }
-          if (code === "not-allowed") {
-            stopAllHardware();
-            setIsListening(false);
-            setErrorMessage("Microphone permission was denied. Allow mic access or type below.");
-          }
-        };
-
-        recognition.onend = () => {
-          if (!manualStopRef.current && activeModeRef.current === "browser") {
-            stopAllHardware();
-            if (isMountedRef.current) setIsListening(false);
-          }
-        };
-
-        recognition.start();
-        recognitionRef.current = recognition;
-        activeModeRef.current = "browser";
-        setModeLabel("browser");
-        setIsListening(true);
-
-        timerRef.current = window.setInterval(() => {
-          if (isMountedRef.current) setElapsedSeconds((prev) => prev + 1);
-        }, 1000);
-
-        meterTimerRef.current = window.setInterval(() => {
-          if (!isMountedRef.current) return;
-          const active = speechActiveRef.current;
-          setLevels(
-            Array.from({ length: BAR_COUNT }, () =>
-              active ? Math.floor(35 + Math.random() * 60) : Math.floor(8 + Math.random() * 14)
-            )
-          );
-        }, 110);
-
-        return true;
-      } catch {
-        stopAllHardware();
-        return false;
-      }
-    },
-    [SpeechRecCtor, onTextChange, startServerMicFallback, stopAllHardware]
-  );
-
-  const startListening = async () => {
-    if (isStartingRef.current || isListening || isTranscribing) return;
-    isStartingRef.current = true;
-    setErrorMessage("");
-    baseTextRef.current = currentText.trim();
-    latestFullTextRef.current = baseTextRef.current;
-    manualStopRef.current = false;
-    setElapsedSeconds(0);
-    setInterimSnippet("");
-
-    try {
-      const startedBrowser = startBrowserSpeech("en-IN");
-      if (!startedBrowser) {
-        await startServerMicFallback();
-      }
-    } finally {
-      isStartingRef.current = false;
-    }
-  };
+  const turnsLocked = disabled || isListening || isTranscribing;
 
   return (
     <div className="rounded-xl border border-neutral-300 bg-white p-3.5 space-y-2.5">
@@ -547,7 +510,7 @@ export default function LiveVoiceRecorder({
             {isTranscribing ? (
               <>
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                Transcribing...
+                Finalizing Diarization...
               </>
             ) : (
               <>
@@ -563,22 +526,77 @@ export default function LiveVoiceRecorder({
             className="inline-flex items-center gap-2 rounded-lg bg-black px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-neutral-800"
           >
             <Square className="h-3.5 w-3.5 fill-current" />
-            Stop &amp; Transcribe
+            Stop Recording
           </button>
         )}
 
-        <span className="text-[11px] text-neutral-600">
-          {isTranscribing
-            ? "Converting captured speech into editable text..."
-            : isListening
-              ? modeLabel === "server"
-                ? "Recording 16kHz WAV for Whisper LoRA..."
-                : interimSnippet
-                  ? `Hearing: "${interimSnippet}"`
-                  : "Dictating into editable verification box..."
-              : "Loads into editable box below — requires staff Verify & Analyze."}
+        <span className="inline-flex items-center gap-1.5 text-[11px] text-neutral-600">
+          {isTranscribing ? (
+            "Running final authoritative speaker pass..."
+          ) : isListening ? (
+            <>
+              {isStreamingPartial && <Loader2 className="h-3 w-3 animate-spin text-blue-700" />}
+              <span>
+                {isStreamingPartial
+                  ? "Live categorizing..."
+                  : "Streaming diarization every 3.5s..."}
+              </span>
+            </>
+          ) : (
+            "Loads into editable box below — requires staff Verify & Analyze."
+          )}
         </span>
       </div>
+
+      {activeSegments.length > 0 && (
+        <div className="space-y-2 border-t border-neutral-200 pt-2.5">
+          <div className="flex items-center justify-between text-[11px] font-semibold text-neutral-700">
+            <span>
+              {isListening
+                ? "Live Speaker Turns (unlocks for editing on Stop)"
+                : "Diarized Speaker Turns (click role badge to reassign)"}
+            </span>
+            <span className="font-mono tabular-nums text-neutral-600">
+              {activeSegments.length} {activeSegments.length === 1 ? "turn" : "turns"}
+            </span>
+          </div>
+          <div className="max-h-52 space-y-2 overflow-y-auto pr-0.5">
+            {activeSegments.map((seg, idx) => (
+              <div
+                key={`${seg.speaker_id}-${seg.start}-${idx}`}
+                className="rounded-lg border border-neutral-300 bg-neutral-50 p-2 space-y-1.5"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    disabled={turnsLocked}
+                    onClick={() => cycleSegmentRole(idx)}
+                    title={
+                      isListening
+                        ? "Role badge unlocks when recording stops"
+                        : "Click to cycle role: Clinician / Patient / Companion"
+                    }
+                    className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold transition disabled:opacity-65 ${ROLE_BADGE_STYLE[seg.role]}`}
+                  >
+                    {seg.role}
+                  </button>
+                  <span className="font-mono text-[11px] tabular-nums text-neutral-600">
+                    {formatSegSec(seg.start)} - {formatSegSec(seg.end)} · {seg.speaker_id}
+                  </span>
+                </div>
+                <input
+                  type="text"
+                  disabled={turnsLocked}
+                  value={seg.text}
+                  onChange={(e) => updateSegmentText(idx, e.target.value)}
+                  aria-label={`${seg.role} turn text`}
+                  className="w-full rounded border border-neutral-300 bg-white px-2.5 py-1 text-xs text-black focus:border-blue-700 focus:outline-none disabled:bg-neutral-100 disabled:text-neutral-700"
+                />
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

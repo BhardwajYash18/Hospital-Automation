@@ -11,6 +11,7 @@ VisualSeverity = Literal["CRITICAL", "MODERATE", "MINOR"]
 VideoMaxSeverity = Literal["CRITICAL", "MODERATE", "MINOR", "NONE"]
 TriageStatus = Literal["PENDING_VERIFICATION", "ADMITTED", "DISMISSED"]
 ArrivalMode = Literal["Walk-in", "Ambulance", "Wheelchair", "Simulation"]
+SpeakerRole = Literal["Clinician", "Patient", "Companion"]
 DepartmentName = Literal[
     "Emergency / Trauma",
     "Cardiology",
@@ -33,11 +34,24 @@ class HealthResponse(BaseModel):
 # ---------------------------------------------------------------------------
 # Module 1: Voice Intake (/api/v1/voice)
 # ---------------------------------------------------------------------------
+class SpeakerSegment(BaseModel):
+    start: float = Field(ge=0.0)
+    end: float = Field(ge=0.0)
+    speaker_id: str = "SPEAKER_00"
+    role: SpeakerRole = "Patient"
+    text: str
+
+
 class VoiceTranscribeResponse(BaseModel):
     transcript: str
+    segments: list[SpeakerSegment] = Field(default_factory=list)
     duration_sec: float = 0.0
     engine: str
+    partial: bool = False
     status: Literal["PENDING_VERIFICATION"] = "PENDING_VERIFICATION"
+
+
+VoiceResponse = VoiceTranscribeResponse
 
 
 # ---------------------------------------------------------------------------

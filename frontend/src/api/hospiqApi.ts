@@ -18,12 +18,14 @@ export function fetchHealth(): Promise<HealthStatus> {
 
 export function transcribeLiveVoice(
   audioFile: File,
-  staffName = "Dr. A. Sharma"
+  staffName = "Dr. A. Sharma",
+  options?: { partial?: boolean; signal?: AbortSignal }
 ): Promise<VoiceTranscribeResponse> {
   const form = new FormData();
   form.append("audio_file", audioFile);
   form.append("staff_name", staffName);
-  return apiPostForm("/voice", form);
+  const path = options?.partial ? "/voice?partial=true" : "/voice";
+  return apiPostForm(path, form, options?.signal);
 }
 
 export function analyzeInjuryImage(

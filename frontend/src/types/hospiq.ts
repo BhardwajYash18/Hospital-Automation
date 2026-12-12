@@ -3,6 +3,7 @@ export type VisualSeverity = "CRITICAL" | "MODERATE" | "MINOR";
 export type VideoMaxSeverity = "CRITICAL" | "MODERATE" | "MINOR" | "NONE";
 export type TriageStatus = "PENDING_VERIFICATION" | "ADMITTED" | "DISMISSED";
 export type ArrivalMode = "Walk-in" | "Ambulance" | "Wheelchair" | "Simulation";
+export type SpeakerRole = "Clinician" | "Patient" | "Companion";
 export type DepartmentName =
   | "Emergency / Trauma"
   | "Cardiology"
@@ -20,10 +21,20 @@ export interface HealthStatus {
   database: "connected" | "error";
 }
 
+export interface SpeakerSegment {
+  start: number;
+  end: number;
+  speaker_id: string;
+  role: SpeakerRole;
+  text: string;
+}
+
 export interface VoiceTranscribeResponse {
   transcript: string;
+  segments?: SpeakerSegment[];
   duration_sec: number;
   engine: string;
+  partial?: boolean;
   status: "PENDING_VERIFICATION";
 }
 

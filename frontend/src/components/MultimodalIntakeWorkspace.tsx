@@ -21,6 +21,7 @@ import {
 import type {
   ArrivalMode,
   ImageTriageResponse,
+  SpeakerSegment,
   TriageRecord,
   VideoTriageResponse,
 } from "../types/hospiq";
@@ -55,6 +56,7 @@ export default function MultimodalIntakeWorkspace({
   // Module 1: Voice Intake + HITL Verification Gate
   const [voiceFile, setVoiceFile] = useState<File | null>(null);
   const [voiceTranscript, setVoiceTranscript] = useState("");
+  const [voiceSegments, setVoiceSegments] = useState<SpeakerSegment[]>([]);
   const [voiceVerified, setVoiceVerified] = useState(false);
   const [voiceLoading, setVoiceLoading] = useState(false);
 
@@ -106,6 +108,7 @@ export default function MultimodalIntakeWorkspace({
     try {
       const res = await transcribeLiveVoice(fileToProcess, staffName);
       setVoiceTranscript(res.transcript);
+      setVoiceSegments(res.segments || []);
       setVoiceVerified(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Voice transcription failed");
@@ -269,6 +272,7 @@ export default function MultimodalIntakeWorkspace({
   const resetIntakeForm = () => {
     setVoiceFile(null);
     setVoiceTranscript("");
+    setVoiceSegments([]);
     setVoiceVerified(false);
     setImageFile(null);
     setClinicalNote("");
@@ -398,6 +402,11 @@ export default function MultimodalIntakeWorkspace({
               currentText={voiceTranscript}
               onTextChange={(next) => {
                 setVoiceTranscript(next);
+                setVoiceVerified(false);
+              }}
+              segments={voiceSegments}
+              onSegmentsChange={(nextSegs) => {
+                setVoiceSegments(nextSegs);
                 setVoiceVerified(false);
               }}
               staffName={staffName}
