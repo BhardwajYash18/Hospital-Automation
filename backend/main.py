@@ -16,7 +16,7 @@ if str(BACKEND_DIR) not in sys.path:
 
 from config import settings  # noqa: E402
 from database import check_db_health, get_uploads_dir, init_db  # noqa: E402
-from routers import image, triage, video, voice  # noqa: E402
+from routers import admin_ops, appointments, assistant, auth, image, inventory, patients, payments, sensors, triage, video, voice  # noqa: E402
 from schemas import HealthResponse  # noqa: E402
 
 
@@ -25,6 +25,11 @@ async def lifespan(_: FastAPI):
     """Initialize SQLite triage schema, baseline departments, and uploads folder."""
     init_db()
     get_uploads_dir()
+    try:
+        from ai_assistant.provider import probe_gemini_connectivity
+        probe_gemini_connectivity(force=False)
+    except Exception:
+        pass
     yield
 
 
@@ -79,7 +84,15 @@ def health_check() -> HealthResponse:
     )
 
 
+app.include_router(auth.router)
+app.include_router(admin_ops.router)
+app.include_router(patients.router)
+app.include_router(appointments.router)
+app.include_router(payments.router)
+app.include_router(inventory.router)
+app.include_router(sensors.router)
 app.include_router(voice.router)
 app.include_router(image.router)
 app.include_router(video.router)
 app.include_router(triage.router)
+app.include_router(assistant.router)

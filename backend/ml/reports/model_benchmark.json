@@ -1,0 +1,85 @@
+{
+  "hardware": {
+    "gpu": "NVIDIA GeForce RTX 4050 Laptop GPU",
+    "cuda_available": true,
+    "torch_version": "2.11.0+cu128"
+  },
+  "triage": [
+    {
+      "model": "XGBoost",
+      "checkpoint_kb": 702.73,
+      "load_time_ms": 1247.95,
+      "benchmark": {
+        "avg_ms_per_sample": 0.0176,
+        "median_ms_per_sample": 0.01045,
+        "p95_ms_per_sample": 0.06151,
+        "throughput_samples_per_sec": 56806.9
+      },
+      "peak_vram_mb": 0.0
+    },
+    {
+      "model": "RandomForest",
+      "checkpoint_kb": 7343.96,
+      "load_time_ms": 61.83,
+      "benchmark": {
+        "avg_ms_per_sample": 0.19478,
+        "median_ms_per_sample": 0.19395,
+        "p95_ms_per_sample": 0.23905,
+        "throughput_samples_per_sec": 5134.0
+      },
+      "peak_vram_mb": 0.0
+    },
+    {
+      "model": "LightGBM",
+      "checkpoint_kb": 1525.71,
+      "load_time_ms": 42.7,
+      "benchmark": {
+        "avg_ms_per_sample": 0.06646,
+        "median_ms_per_sample": 0.04887,
+        "p95_ms_per_sample": 0.12893,
+        "throughput_samples_per_sec": 15047.0
+      },
+      "peak_vram_mb": 0.0
+    },
+    {
+      "model": "MLP (PyTorch)",
+      "checkpoint_kb": 16.88,
+      "load_time_ms": 40.11,
+      "benchmark": {
+        "avg_ms_per_sample": 0.00127,
+        "median_ms_per_sample": 0.00123,
+        "p95_ms_per_sample": 0.00138,
+        "throughput_samples_per_sec": 784871.6
+      },
+      "peak_vram_mb": 9.39
+    }
+  ],
+  "sensor": {
+    "model": "Sensor RandomForest",
+    "checkpoint_kb": 193.25,
+    "load_time_ms": 16.88,
+    "benchmark": {
+      "avg_ms_per_sample": 0.14707,
+      "median_ms_per_sample": 0.14136,
+      "p95_ms_per_sample": 0.18743,
+      "throughput_samples_per_sec": 6799.6
+    },
+    "peak_vram_mb": 0.0
+  },
+  "csrnet": {
+    "model": "CSRNet (VGG16-BN + Dilated Conv)",
+    "checkpoint_mb": 186.26,
+    "load_time_ms": 520.14,
+    "gpu_benchmark": {
+      "avg_ms_per_frame": 49.306,
+      "median_ms_per_frame": 49.435,
+      "p95_ms_per_frame": 53.312,
+      "fps": 20.28,
+      "peak_vram_mb": 422.77
+    },
+    "cpu_benchmark": {
+      "avg_ms_per_frame": 4199.5,
+      "fps": 0.24
+    }
+  }
+}

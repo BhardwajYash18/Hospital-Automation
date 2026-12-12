@@ -19,7 +19,6 @@ import {
   transcribeLiveVoice,
 } from "../api/hospiqApi";
 import type {
-  ArrivalMode,
   ImageTriageResponse,
   TriageRecord,
   VideoTriageResponse,
@@ -45,12 +44,6 @@ export default function MultimodalIntakeWorkspace({
   onTriageCreated,
 }: MultimodalIntakeWorkspaceProps) {
   const [activeModality, setActiveModality] = useState<IntakeModalityTab>("voice");
-
-  // Patient Context
-  const [patientName, setPatientName] = useState("Walk-in Patient (Synthetic)");
-  const [age, setAge] = useState("54");
-  const [sex, setSex] = useState("M");
-  const [arrivalMode, setArrivalMode] = useState<ArrivalMode>("Walk-in");
 
   // Module 1: Voice Intake + HITL Verification Gate
   const [voiceFile, setVoiceFile] = useState<File | null>(null);
@@ -247,12 +240,11 @@ export default function MultimodalIntakeWorkspace({
     setSynthesizing(true);
     setError("");
     try {
-      const parsedAge = age.trim() ? Number(age) : null;
       const created = await synthesizeTriage({
-        patient_name: patientName.trim() || "Walk-in Patient (Synthetic)",
-        age: Number.isFinite(parsedAge) ? parsedAge : null,
-        sex: sex.trim() || null,
-        arrival_mode: arrivalMode,
+        patient_name: "Walk-in Patient (Synthetic)",
+        age: null,
+        sex: null,
+        arrival_mode: "Walk-in",
         staff_name: staffName,
         voice_transcript: effectiveVoiceReady ? cleanedTranscript : "",
         image_result: imageResult,
@@ -266,81 +258,9 @@ export default function MultimodalIntakeWorkspace({
     }
   };
 
-  const resetIntakeForm = () => {
-    setVoiceFile(null);
-    setVoiceTranscript("");
-    setVoiceVerified(false);
-    setImageFile(null);
-    setClinicalNote("");
-    setImageResult(null);
-    setVideoFile(null);
-    setVideoResult(null);
-    setError("");
-  };
-
   return (
     <div className="space-y-5">
       <ErrorBanner error={error} onDismiss={() => setError("")} />
-
-      {/* Patient Intake Context Strip */}
-      <section className="rounded-xl border border-neutral-300 bg-white p-4">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-bold text-black">Patient Intake Demographics</h2>
-          <button
-            type="button"
-            onClick={resetIntakeForm}
-            className="text-xs font-semibold text-blue-700 hover:underline"
-          >
-            Clear All Inputs
-          </button>
-        </div>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div>
-            <label className="block text-xs font-semibold text-neutral-700">Patient Name</label>
-            <input
-              type="text"
-              value={patientName}
-              onChange={(e) => setPatientName(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm text-black focus:border-blue-700 focus:outline-none"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-neutral-700">Age</label>
-            <input
-              type="number"
-              min={0}
-              max={120}
-              value={age}
-              onChange={(e) => setAge(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-neutral-300 px-3 py-2 text-sm text-black focus:border-blue-700 focus:outline-none"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-neutral-700">Sex</label>
-            <select
-              value={sex}
-              onChange={(e) => setSex(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm text-black focus:border-blue-700 focus:outline-none"
-            >
-              <option value="M">M</option>
-              <option value="F">F</option>
-              <option value="Other">Other</option>
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs font-semibold text-neutral-700">Arrival Mode</label>
-            <select
-              value={arrivalMode}
-              onChange={(e) => setArrivalMode(e.target.value as ArrivalMode)}
-              className="mt-1 w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm text-black focus:border-blue-700 focus:outline-none"
-            >
-              <option value="Walk-in">Walk-in</option>
-              <option value="Ambulance">Ambulance</option>
-              <option value="Wheelchair">Wheelchair</option>
-            </select>
-          </div>
-        </div>
-      </section>
 
       {/* Modality Switcher */}
       <div className="flex flex-wrap items-center justify-between gap-3">

@@ -24,6 +24,8 @@ __pycache__/
 *.db-journal
 *.db-wal
 *.db-shm
+*.db.bak
+*.bak
 
 # Uploaded media & generated artifacts
 backend/uploads/*
@@ -45,3 +47,11 @@ Thumbs.db
 
 models/
 voice_venv/
+
+# Runtime prediction media outputs & redundant checkpoints
+backend/video_intelligence/reports/video_predictions/
+backend/video_intelligence/reports/image_predictions/original/
+backend/video_intelligence/reports/image_predictions/counted/
+backend/video_intelligence/reports/image_predictions/density_maps/
+backend/video_intelligence/models/crowd_counter/last.pt
+backend/video_intelligence/models/yolo/yolov8n.pt

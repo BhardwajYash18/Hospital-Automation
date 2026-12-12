@@ -1,0 +1,560 @@
+{
+  "triage": [
+    {
+      "model": "XGBoost",
+      "pipeline": "Clinical Triage",
+      "dataset": "synthetic_multimodal_triage_features_v1",
+      "test_samples": 480,
+      "checkpoint": "C:\\Users\\prith\\Downloads\\Hospital-Automation-main\\Hospital-Automation-main\\backend\\ml\\checkpoints\\triage_risk_xgboost.pkl",
+      "checkpoint_kb": 702.73,
+      "load_time_ms": 1247.95,
+      "device": "cpu",
+      "accuracy_pct": 82.71,
+      "precision_macro_pct": 85.83,
+      "recall_macro_pct": 79.97,
+      "f1_macro_pct": 82.28,
+      "f1_weighted_pct": 82.61,
+      "roc_auc_pct": 94.64,
+      "per_class": {
+        "GREEN": {
+          "precision": 85.48,
+          "recall": 75.18,
+          "f1": 80.0
+        },
+        "YELLOW": {
+          "precision": 78.49,
+          "recall": 90.5,
+          "f1": 84.07
+        },
+        "RED": {
+          "precision": 93.51,
+          "recall": 74.23,
+          "f1": 82.76
+        }
+      },
+      "red_fnr_pct": 25.77,
+      "red_fpr_pct": 1.31,
+      "confusion_matrix": [
+        [
+          106,
+          35,
+          0
+        ],
+        [
+          18,
+          219,
+          5
+        ],
+        [
+          0,
+          25,
+          72
+        ]
+      ],
+      "benchmark": {
+        "avg_ms_per_sample": 0.0176,
+        "median_ms_per_sample": 0.01045,
+        "p95_ms_per_sample": 0.06151,
+        "throughput_samples_per_sec": 56806.9
+      },
+      "peak_vram_mb": 0.0
+    },
+    {
+      "model": "RandomForest",
+      "pipeline": "Clinical Triage",
+      "dataset": "synthetic_multimodal_triage_features_v1",
+      "test_samples": 480,
+      "checkpoint": "C:\\Users\\prith\\Downloads\\Hospital-Automation-main\\Hospital-Automation-main\\backend\\ml\\checkpoints\\triage_risk_randomforest.pkl",
+      "checkpoint_kb": 7343.96,
+      "load_time_ms": 61.83,
+      "device": "cpu",
+      "accuracy_pct": 81.67,
+      "precision_macro_pct": 82.81,
+      "recall_macro_pct": 80.38,
+      "f1_macro_pct": 81.45,
+      "f1_weighted_pct": 81.65,
+      "roc_auc_pct": 93.97,
+      "per_class": {
+        "GREEN": {
+          "precision": 81.29,
+          "recall": 80.14,
+          "f1": 80.71
+        },
+        "YELLOW": {
+          "precision": 80.08,
+          "recall": 84.71,
+          "f1": 82.33
+        },
+        "RED": {
+          "precision": 87.06,
+          "recall": 76.29,
+          "f1": 81.32
+        }
+      },
+      "red_fnr_pct": 23.71,
+      "red_fpr_pct": 2.87,
+      "confusion_matrix": [
+        [
+          113,
+          28,
+          0
+        ],
+        [
+          26,
+          205,
+          11
+        ],
+        [
+          0,
+          23,
+          74
+        ]
+      ],
+      "benchmark": {
+        "avg_ms_per_sample": 0.19478,
+        "median_ms_per_sample": 0.19395,
+        "p95_ms_per_sample": 0.23905,
+        "throughput_samples_per_sec": 5134.0
+      },
+      "peak_vram_mb": 0.0
+    },
+    {
+      "model": "LightGBM",
+      "pipeline": "Clinical Triage",
+      "dataset": "synthetic_multimodal_triage_features_v1",
+      "test_samples": 480,
+      "checkpoint": "C:\\Users\\prith\\Downloads\\Hospital-Automation-main\\Hospital-Automation-main\\backend\\ml\\checkpoints\\triage_risk_lightgbm.pkl",
+      "checkpoint_kb": 1525.71,
+      "load_time_ms": 42.7,
+      "device": "cpu",
+      "accuracy_pct": 82.92,
+      "precision_macro_pct": 84.01,
+      "recall_macro_pct": 81.51,
+      "f1_macro_pct": 82.63,
+      "f1_weighted_pct": 82.89,
+      "roc_auc_pct": 94.57,
+      "per_class": {
+        "GREEN": {
+          "precision": 83.82,
+          "recall": 80.85,
+          "f1": 82.31
+        },
+        "YELLOW": {
+          "precision": 81.01,
+          "recall": 86.36,
+          "f1": 83.6
+        },
+        "RED": {
+          "precision": 87.21,
+          "recall": 77.32,
+          "f1": 81.97
+        }
+      },
+      "red_fnr_pct": 22.68,
+      "red_fpr_pct": 2.87,
+      "confusion_matrix": [
+        [
+          114,
+          27,
+          0
+        ],
+        [
+          22,
+          209,
+          11
+        ],
+        [
+          0,
+          22,
+          75
+        ]
+      ],
+      "benchmark": {
+        "avg_ms_per_sample": 0.06646,
+        "median_ms_per_sample": 0.04887,
+        "p95_ms_per_sample": 0.12893,
+        "throughput_samples_per_sec": 15047.0
+      },
+      "peak_vram_mb": 0.0
+    },
+    {
+      "model": "MLP (PyTorch)",
+      "pipeline": "Clinical Triage",
+      "dataset": "synthetic_multimodal_triage_features_v1",
+      "test_samples": 480,
+      "checkpoint": "C:\\Users\\prith\\Downloads\\Hospital-Automation-main\\Hospital-Automation-main\\backend\\ml\\checkpoints\\triage_risk_mlp.pt",
+      "checkpoint_kb": 16.88,
+      "load_time_ms": 40.11,
+      "device": "cuda+cpu",
+      "accuracy_pct": 75.0,
+      "precision_macro_pct": 73.91,
+      "recall_macro_pct": 78.52,
+      "f1_macro_pct": 75.33,
+      "f1_weighted_pct": 74.79,
+      "roc_auc_pct": 92.12,
+      "per_class": {
+        "GREEN": {
+          "precision": 74.07,
+          "recall": 85.11,
+          "f1": 79.21
+        },
+        "YELLOW": {
+          "precision": 81.77,
+          "recall": 64.88,
+          "f1": 72.35
+        },
+        "RED": {
+          "precision": 65.87,
+          "recall": 85.57,
+          "f1": 74.44
+        }
+      },
+      "red_fnr_pct": 14.43,
+      "red_fpr_pct": 11.23,
+      "confusion_matrix": [
+        [
+          120,
+          21,
+          0
+        ],
+        [
+          42,
+          157,
+          43
+        ],
+        [
+          0,
+          14,
+          83
+        ]
+      ],
+      "benchmark": {
+        "avg_ms_per_sample": 0.00127,
+        "median_ms_per_sample": 0.00123,
+        "p95_ms_per_sample": 0.00138,
+        "throughput_samples_per_sec": 784871.6
+      },
+      "benchmark_cpu": {
+        "avg_ms_per_sample": 0.00171,
+        "median_ms_per_sample": 0.0017,
+        "p95_ms_per_sample": 0.0022,
+        "throughput_samples_per_sec": 584930.7
+      },
+      "peak_vram_mb": 9.39
+    }
+  ],
+  "sensor": {
+    "model": "Sensor RandomForest",
+    "pipeline": "Anomaly Detection",
+    "dataset": "synthetic_hospital_coldchain_hvac_v1",
+    "test_samples": 600,
+    "class_distribution": {
+      "normal_0": 510,
+      "anomaly_1": 90
+    },
+    "checkpoint": "C:\\Users\\prith\\Downloads\\Hospital-Automation-main\\Hospital-Automation-main\\backend\\ml\\checkpoints\\sensor_anomaly_best.pkl",
+    "checkpoint_kb": 193.25,
+    "load_time_ms": 16.88,
+    "device": "cpu",
+    "accuracy_pct": 100.0,
+    "precision_pct": 100.0,
+    "recall_pct": 100.0,
+    "f1_pct": 100.0,
+    "roc_auc_pct": 100.0,
+    "pr_auc_pct": 100.0,
+    "fpr_pct": 0.0,
+    "fnr_pct": 0.0,
+    "confusion_matrix": [
+      [
+        510,
+        0
+      ],
+      [
+        0,
+        90
+      ]
+    ],
+    "benchmark": {
+      "avg_ms_per_sample": 0.14707,
+      "median_ms_per_sample": 0.14136,
+      "p95_ms_per_sample": 0.18743,
+      "throughput_samples_per_sec": 6799.6
+    },
+    "peak_vram_mb": 0.0
+  },
+  "csrnet": {
+    "model": "CSRNet (VGG16-BN + Dilated Conv)",
+    "pipeline": "Video Crowd Counting",
+    "dataset": "Mall Dataset (frames 1721-2000)",
+    "test_samples": 280,
+    "checkpoint": "C:\\Users\\prith\\Downloads\\Hospital-Automation-main\\Hospital-Automation-main\\backend\\video_intelligence\\models\\crowd_counter\\best.pt",
+    "checkpoint_mb": 186.26,
+    "load_time_ms": 520.14,
+    "device": "NVIDIA GeForce RTX 4050 Laptop GPU",
+    "mae": 1.7022,
+    "rmse": 2.0852,
+    "mape_pct": 5.3763,
+    "mean_gt_count": 31.9286,
+    "mean_pred_count": 31.6476,
+    "count_bias": -0.2809,
+    "median_abs_error": 1.503,
+    "max_abs_error": 6.77,
+    "gpu_benchmark": {
+      "avg_ms_per_frame": 49.306,
+      "median_ms_per_frame": 49.435,
+      "p95_ms_per_frame": 53.312,
+      "fps": 20.28,
+      "peak_vram_mb": 422.77
+    },
+    "cpu_benchmark": {
+      "avg_ms_per_frame": 4199.5,
+      "fps": 0.24
+    },
+    "best_frames": [
+      {
+        "frame": "seq_001770.jpg",
+        "gt": 37.0,
+        "pred": 37.006,
+        "abs_err": 0.006,
+        "sq_err": 3.3091986551880836e-05,
+        "ms": 45.24
+      },
+      {
+        "frame": "seq_001876.jpg",
+        "gt": 27.0,
+        "pred": 26.988,
+        "abs_err": 0.012,
+        "sq_err": 0.00014576980902347714,
+        "ms": 50.02
+      },
+      {
+        "frame": "seq_001918.jpg",
+        "gt": 36.0,
+        "pred": 36.025,
+        "abs_err": 0.025,
+        "sq_err": 0.0006501192692667246,
+        "ms": 48.65
+      },
+      {
+        "frame": "seq_001957.jpg",
+        "gt": 28.0,
+        "pred": 28.048,
+        "abs_err": 0.048,
+        "sq_err": 0.002328817939996952,
+        "ms": 50.32
+      },
+      {
+        "frame": "seq_001740.jpg",
+        "gt": 33.0,
+        "pred": 32.949,
+        "abs_err": 0.051,
+        "sq_err": 0.0026047584979096428,
+        "ms": 53.31
+      }
+    ],
+    "worst_frames": [
+      {
+        "frame": "seq_001799.jpg",
+        "gt": 43.0,
+        "pred": 37.733,
+        "abs_err": 5.267,
+        "sq_err": 27.737574191996828,
+        "ms": 46.9
+      },
+      {
+        "frame": "seq_001964.jpg",
+        "gt": 28.0,
+        "pred": 33.367,
+        "abs_err": 5.367,
+        "sq_err": 28.805923645981238,
+        "ms": 50.04
+      },
+      {
+        "frame": "seq_001992.jpg",
+        "gt": 28.0,
+        "pred": 22.571,
+        "abs_err": 5.429,
+        "sq_err": 29.47732254806033,
+        "ms": 50.66
+      },
+      {
+        "frame": "seq_001732.jpg",
+        "gt": 26.0,
+        "pred": 31.433,
+        "abs_err": 5.433,
+        "sq_err": 29.515319023281336,
+        "ms": 43.58
+      },
+      {
+        "frame": "seq_001809.jpg",
+        "gt": 45.0,
+        "pred": 38.23,
+        "abs_err": 6.77,
+        "sq_err": 45.832183086909936,
+        "ms": 48.6
+      }
+    ],
+    "sample_20_frames": [
+      {
+        "frame": "seq_001721.jpg",
+        "gt": 38.0,
+        "pred": 37.226,
+        "abs_err": 0.774,
+        "sq_err": 0.5986836315278197,
+        "ms": 37.75
+      },
+      {
+        "frame": "seq_001722.jpg",
+        "gt": 31.0,
+        "pred": 31.614,
+        "abs_err": 0.614,
+        "sq_err": 0.37738295971939806,
+        "ms": 37.95
+      },
+      {
+        "frame": "seq_001723.jpg",
+        "gt": 27.0,
+        "pred": 29.678,
+        "abs_err": 2.678,
+        "sq_err": 7.173520257234486,
+        "ms": 36.07
+      },
+      {
+        "frame": "seq_001724.jpg",
+        "gt": 28.0,
+        "pred": 30.887,
+        "abs_err": 2.887,
+        "sq_err": 8.332924903894309,
+        "ms": 42.98
+      },
+      {
+        "frame": "seq_001725.jpg",
+        "gt": 27.0,
+        "pred": 28.748,
+        "abs_err": 1.748,
+        "sq_err": 3.0557412286034378,
+        "ms": 42.58
+      },
+      {
+        "frame": "seq_001726.jpg",
+        "gt": 25.0,
+        "pred": 27.546,
+        "abs_err": 2.546,
+        "sq_err": 6.4830362848588265,
+        "ms": 48.81
+      },
+      {
+        "frame": "seq_001727.jpg",
+        "gt": 27.0,
+        "pred": 27.885,
+        "abs_err": 0.885,
+        "sq_err": 0.7834988856338896,
+        "ms": 44.05
+      },
+      {
+        "frame": "seq_001728.jpg",
+        "gt": 27.0,
+        "pred": 29.869,
+        "abs_err": 2.869,
+        "sq_err": 8.231387856390938,
+        "ms": 42.68
+      },
+      {
+        "frame": "seq_001729.jpg",
+        "gt": 32.0,
+        "pred": 34.233,
+        "abs_err": 2.233,
+        "sq_err": 4.9884775364771485,
+        "ms": 42.31
+      },
+      {
+        "frame": "seq_001730.jpg",
+        "gt": 32.0,
+        "pred": 35.882,
+        "abs_err": 3.882,
+        "sq_err": 15.071789711306337,
+        "ms": 42.95
+      },
+      {
+        "frame": "seq_001731.jpg",
+        "gt": 31.0,
+        "pred": 33.231,
+        "abs_err": 2.231,
+        "sq_err": 4.978837458475027,
+        "ms": 43.14
+      },
+      {
+        "frame": "seq_001732.jpg",
+        "gt": 26.0,
+        "pred": 31.433,
+        "abs_err": 5.433,
+        "sq_err": 29.515319023281336,
+        "ms": 43.58
+      },
+      {
+        "frame": "seq_001733.jpg",
+        "gt": 26.0,
+        "pred": 27.323,
+        "abs_err": 1.323,
+        "sq_err": 1.7510405562497908,
+        "ms": 44.82
+      },
+      {
+        "frame": "seq_001734.jpg",
+        "gt": 25.0,
+        "pred": 25.554,
+        "abs_err": 0.554,
+        "sq_err": 0.3067521279590437,
+        "ms": 45.43
+      },
+      {
+        "frame": "seq_001735.jpg",
+        "gt": 25.0,
+        "pred": 26.415,
+        "abs_err": 1.415,
+        "sq_err": 2.0013910193265474,
+        "ms": 46.82
+      },
+      {
+        "frame": "seq_001736.jpg",
+        "gt": 28.0,
+        "pred": 28.977,
+        "abs_err": 0.977,
+        "sq_err": 0.9551724710181588,
+        "ms": 47.34
+      },
+      {
+        "frame": "seq_001737.jpg",
+        "gt": 28.0,
+        "pred": 27.383,
+        "abs_err": 0.617,
+        "sq_err": 0.38085919864533935,
+        "ms": 49.31
+      },
+      {
+        "frame": "seq_001738.jpg",
+        "gt": 27.0,
+        "pred": 27.893,
+        "abs_err": 0.893,
+        "sq_err": 0.7969715312392509,
+        "ms": 50.92
+      },
+      {
+        "frame": "seq_001739.jpg",
+        "gt": 30.0,
+        "pred": 29.06,
+        "abs_err": 0.94,
+        "sq_err": 0.883945276033046,
+        "ms": 52.3
+      },
+      {
+        "frame": "seq_001740.jpg",
+        "gt": 33.0,
+        "pred": 32.949,
+        "abs_err": 0.051,
+        "sq_err": 0.0026047584979096428,
+        "ms": 53.31
+      }
+    ]
+  }
+}

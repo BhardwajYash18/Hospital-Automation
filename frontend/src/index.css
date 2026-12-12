@@ -2,17 +2,33 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --primary: #2563EB;
+  --primary-dark: #1E40AF;
+  --navy: #142B4D;
+  --dark-navy: #0F1F38;
+  --background: #F7F9FC;
+  --surface: #FFFFFF;
+  --border: #D8E3F2;
+  --text-primary: #172B4D;
+  --text-secondary: #64748B;
+  --light-blue: #EFF6FF;
+  --pale-blue: #F5F8FF;
+}
+
 @layer base {
   html {
     font-family: "Inter", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
   }
 
   body {
-    @apply bg-slate-50 text-slate-900;
+    background-color: var(--background);
+    color: var(--text-primary);
   }
 
   :focus-visible {
-    @apply outline-2 outline-offset-2 outline-sky-700;
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
   }
 }
 
@@ -24,20 +40,41 @@
   font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
+@keyframes hospiqFadeInUp {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-in-up {
+  animation: hospiqFadeInUp 180ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-fade-in-up {
+    animation: none;
+  }
+}
+
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #f1f5f9;
+  background: #eff6ff;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: #bfdbfe;
   border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: #93c5fd;
 }
