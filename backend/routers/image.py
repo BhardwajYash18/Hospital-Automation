@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from typing import Annotated
 
-from fastapi import APIRouter, File, Form, UploadFile
+from fastapi import APIRouter, Depends, File, Form, UploadFile
 
 from config import settings
 from schemas import ImageTriageOutput, ImageTriageResponse
+from services.auth_service import require_roles
 from services.gemini_service import GeminiServiceError
 from services.inference_router import run_structured_inference
 from services.media_utils import (
@@ -66,6 +67,7 @@ def _offline_image_fallback(filename: str, clinical_note: str, evidence_ref: str
 def analyze_clinical_image(
     image_file: Annotated[UploadFile | None, File()] = None,
     clinical_note: Annotated[str, Form()] = "",
+    _: dict = Depends(require_roles("RECEPTIONIST", "NURSE", "DOCTOR", "SUPER_ADMIN")),
 ) -> ImageTriageResponse:
     """
     Analyze uploaded injury photo or intake document via Gemini 2.5 Flash multimodal LLM,

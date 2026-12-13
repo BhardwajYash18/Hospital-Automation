@@ -20,7 +20,9 @@ class Settings:
     def __init__(self) -> None:
         self.model_provider: str = os.getenv("MODEL_PROVIDER", "gemini").strip().lower() or "gemini"
         self.gemini_api_key: str = os.getenv("GEMINI_API_KEY", "").strip()
-        self.gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+        self.gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite").strip() or "gemini-3.1-flash-lite"
+        self.ai_assistant_enabled: bool = os.getenv("AI_ASSISTANT_ENABLED", "true").strip().lower() in ("1", "true", "yes")
+        self.hospital_timezone: str = os.getenv("HOSPITAL_TIMEZONE", "Asia/Kolkata").strip() or "Asia/Kolkata"
         raw_voice_url = (
             os.getenv("VOICE_SERVER_URL", "").strip()
             or os.getenv("DGX_VOICE_URL", "http://127.0.0.1:8001/transcribe").strip()
@@ -33,6 +35,11 @@ class Settings:
         self.supabase_service_role_key: str = os.getenv("SUPABASE_SERVICE_ROLE_KEY", "").strip()
         self.upload_dir: str = os.getenv("UPLOAD_DIR", "./uploads").strip()
         self.surge_threshold_pct: int = int(os.getenv("SURGE_THRESHOLD_PCT", "85"))
+        self.jwt_secret_key: str = os.getenv(
+            "JWT_SECRET_KEY", "hospiq-dev-secret-change-in-production-2026"
+        ).strip()
+        self.jwt_expire_minutes: int = int(os.getenv("JWT_EXPIRE_MINUTES", "480"))
+        self.demo_mode: bool = os.getenv("DEMO_MODE", "true").strip().lower() in ("1", "true", "yes")
         self.cors_origins_raw: str = os.getenv(
             "CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
         )

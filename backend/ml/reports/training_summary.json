@@ -1,0 +1,264 @@
+{
+  "generated_at": "2026-12-11T07:37:05Z",
+  "hardware": {
+    "device": "cuda",
+    "gpu_name": "NVIDIA GeForce RTX 4050 Laptop GPU",
+    "cuda_version": "12.8",
+    "torch_version": "2.11.0+cu128"
+  },
+  "models": [
+    {
+      "model_key": "sensor_anomaly_detector",
+      "modality": "SENSOR",
+      "dataset_name": "synthetic_hospital_coldchain_hvac_v1",
+      "sample_count": 3000,
+      "class_distribution": {
+        "normal_0": 2550,
+        "anomaly_1": 450
+      },
+      "best_algorithm": "RandomForest",
+      "best_test_f1": 1.0,
+      "checkpoint_path": "C:\\Users\\prith\\Downloads\\Hospital-Automation-main\\Hospital-Automation-main\\backend\\ml\\checkpoints\\sensor_anomaly_best.pkl",
+      "device": "cpu",
+      "algorithms_compared": [
+        {
+          "algorithm": "RandomForest",
+          "train_sec": 0.549,
+          "val_f1": 1.0,
+          "test_precision": 1.0,
+          "test_recall": 1.0,
+          "test_f1": 1.0,
+          "test_accuracy": 1.0,
+          "test_roc_auc": 1.0,
+          "false_alarm_rate": 0.0,
+          "confusion_matrix": [
+            [
+              510,
+              0
+            ],
+            [
+              0,
+              90
+            ]
+          ]
+        },
+        {
+          "algorithm": "GradientBoosting",
+          "train_sec": 0.806,
+          "val_f1": 1.0,
+          "test_precision": 1.0,
+          "test_recall": 0.9889,
+          "test_f1": 0.9944,
+          "test_accuracy": 0.9983,
+          "test_roc_auc": 0.9944,
+          "false_alarm_rate": 0.0,
+          "confusion_matrix": [
+            [
+              510,
+              0
+            ],
+            [
+              1,
+              89
+            ]
+          ]
+        },
+        {
+          "algorithm": "XGBoost",
+          "train_sec": 1.705,
+          "val_f1": 1.0,
+          "test_precision": 1.0,
+          "test_recall": 0.9889,
+          "test_f1": 0.9944,
+          "test_accuracy": 0.9983,
+          "test_roc_auc": 1.0,
+          "false_alarm_rate": 0.0,
+          "confusion_matrix": [
+            [
+              510,
+              0
+            ],
+            [
+              1,
+              89
+            ]
+          ]
+        },
+        {
+          "algorithm": "IsolationForest",
+          "train_sec": 0.1,
+          "val_f1": null,
+          "test_precision": 0.9759,
+          "test_recall": 0.9,
+          "test_f1": 0.9364,
+          "test_accuracy": 0.9817,
+          "test_roc_auc": null,
+          "false_alarm_rate": 0.0039,
+          "confusion_matrix": [
+            [
+              508,
+              2
+            ],
+            [
+              9,
+              81
+            ]
+          ]
+        },
+        {
+          "algorithm": "StatisticalBaseline_Z2.2",
+          "train_sec": 0.0,
+          "val_f1": null,
+          "test_precision": 1.0,
+          "test_recall": 0.6222,
+          "test_f1": 0.7671,
+          "test_accuracy": 0.9433,
+          "test_roc_auc": null,
+          "false_alarm_rate": 0.0,
+          "confusion_matrix": [
+            [
+              510,
+              0
+            ],
+            [
+              34,
+              56
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "model_key": "operational_triage_risk_classifier",
+      "modality": "CROSS_SOURCE_TRIAGE",
+      "dataset_name": "synthetic_multimodal_triage_features_v1",
+      "sample_count": 2400,
+      "class_distribution": {
+        "GREEN_0": 706,
+        "YELLOW_1": 1211,
+        "RED_2": 483
+      },
+      "best_algorithm": "LightGBM",
+      "best_test_f1": 0.8263,
+      "checkpoint_path": "C:\\Users\\prith\\Downloads\\Hospital-Automation-main\\Hospital-Automation-main\\backend\\ml\\checkpoints\\triage_risk_lightgbm.pkl",
+      "device": "cuda",
+      "algorithms_compared": [
+        {
+          "algorithm": "PyTorch_MLP (CUDA)",
+          "epochs": 60,
+          "train_sec": 1.801,
+          "val_f1_macro": 0.785,
+          "test_precision_macro": 0.7391,
+          "test_recall_macro": 0.7852,
+          "test_f1_macro": 0.7533,
+          "test_accuracy": 0.75,
+          "confusion_matrix": [
+            [
+              120,
+              21,
+              0
+            ],
+            [
+              42,
+              157,
+              43
+            ],
+            [
+              0,
+              14,
+              83
+            ]
+          ]
+        },
+        {
+          "algorithm": "RandomForest",
+          "epochs": null,
+          "train_sec": 1.142,
+          "val_f1_macro": 0.8294,
+          "test_precision_macro": 0.8281,
+          "test_recall_macro": 0.8038,
+          "test_f1_macro": 0.8145,
+          "test_accuracy": 0.8167,
+          "confusion_matrix": [
+            [
+              113,
+              28,
+              0
+            ],
+            [
+              26,
+              205,
+              11
+            ],
+            [
+              0,
+              23,
+              74
+            ]
+          ]
+        },
+        {
+          "algorithm": "XGBoost",
+          "epochs": null,
+          "train_sec": 1.135,
+          "val_f1_macro": 0.8206,
+          "test_precision_macro": 0.8583,
+          "test_recall_macro": 0.7997,
+          "test_f1_macro": 0.8228,
+          "test_accuracy": 0.8271,
+          "confusion_matrix": [
+            [
+              106,
+              35,
+              0
+            ],
+            [
+              18,
+              219,
+              5
+            ],
+            [
+              0,
+              25,
+              72
+            ]
+          ]
+        },
+        {
+          "algorithm": "LightGBM",
+          "epochs": null,
+          "train_sec": 0.363,
+          "val_f1_macro": 0.8325,
+          "test_precision_macro": 0.8401,
+          "test_recall_macro": 0.8151,
+          "test_f1_macro": 0.8263,
+          "test_accuracy": 0.8292,
+          "confusion_matrix": [
+            [
+              114,
+              27,
+              0
+            ],
+            [
+              22,
+              209,
+              11
+            ],
+            [
+              0,
+              22,
+              75
+            ]
+          ]
+        }
+      ]
+    }
+  ],
+  "external_video_dataset": {
+    "path": "C:\\Users\\prith\\Downloads\\archive (1)",
+    "accessible": true,
+    "status": "INSPECTED",
+    "total_files": 0,
+    "extensions": {}
+  }
+}

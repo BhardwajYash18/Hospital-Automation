@@ -7,11 +7,12 @@ from pathlib import Path
 from typing import Annotated
 
 import requests
-from fastapi import APIRouter, File, Form, UploadFile
+from fastapi import APIRouter, Depends, File, Form, UploadFile
 from pydantic import BaseModel
 
 from config import settings
 from schemas import VoiceTranscribeResponse
+from services.auth_service import require_roles
 from services.gemini_service import GeminiServiceError
 from services.inference_router import run_structured_inference
 from services.media_utils import (
@@ -65,6 +66,7 @@ def transcribe_voice_intake(
     audio_file: Annotated[UploadFile | None, File()] = None,
     file: Annotated[UploadFile | None, File()] = None,
     staff_name: Annotated[str, Form()] = "Dr. A. Sharma",
+    _: dict = Depends(require_roles("NURSE", "DOCTOR", "SUPER_ADMIN")),
 ) -> VoiceTranscribeResponse:
     """
     Transcribe live mic capture or uploaded .wav/.webm audio using local voice_server.py
