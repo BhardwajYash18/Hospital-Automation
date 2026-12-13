@@ -55,7 +55,7 @@ const ALL_NAV_META: Record<RouteKey, { label: string; icon: typeof Activity }> =
   voice: { label: "Voice Intelligence", icon: Mic },
   image: { label: "Image Intelligence", icon: Camera },
   video: { label: "Video Intelligence", icon: Video },
-  sensor: { label: "Sensor Intelligence", icon: Thermometer },
+  sensor: { label: "Sensor & Environment Intelligence", icon: Thermometer },
   insights: { label: "Cross-Source Insights", icon: Layers },
   tasks: { label: "Tasks & Handoffs", icon: ClipboardList },
   lab: { label: "Laboratory Queue", icon: FlaskConical },
@@ -80,7 +80,7 @@ const ROLE_SIDEBAR_KEYS: Record<UserRole, RouteKey[]> = {
     "video",
     "sensor",
   ],
-  RECEPTIONIST: ["appointments", "image", "video", "sensor", "inventory"],
+  RECEPTIONIST: ["appointments", "image", "video", "sensor","inventory"],
   NURSE: ["voice", "image"],
   DOCTOR: ["appointments", "triage", "voice", "image"],
   PATIENT: [

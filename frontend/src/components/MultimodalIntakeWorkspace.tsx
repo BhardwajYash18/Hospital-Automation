@@ -31,8 +31,10 @@ import LiveVoiceRecorder from "./LiveVoiceRecorder";
 import MediaDropzone from "./MediaDropzone";
 import { VisualSeverityBadge } from "./SeverityBadge";
 import { ConfidencePill, ErrorBanner, LoadingPanel } from "./StatusFeedback";
+import { Thermometer } from "lucide-react";
+import SensorCsvIntake from "./SensorCsvIntake";
 
-type IntakeModalityTab = "voice" | "image" | "video";
+type IntakeModalityTab = "voice" | "image" | "video" | "sensor";
 
 interface MultimodalIntakeWorkspaceProps {
   staffName: string;
@@ -269,6 +271,7 @@ export default function MultimodalIntakeWorkspace({
             { id: "voice" as const, label: "1. Voice Intake", Icon: Mic, done: voiceVerified },
             { id: "image" as const, label: "2. Image Injury Triage", Icon: FileImage, done: Boolean(imageResult) },
             { id: "video" as const, label: "3. Video Distress Monitor", Icon: Video, done: Boolean(videoResult) },
+            { id: "sensor" as const, label: "4. Sensor Data (CSV)", Icon: Thermometer, done: false },
           ].map(({ id, label, Icon, done }) => {
             const active = activeModality === id;
             return (
@@ -631,6 +634,8 @@ export default function MultimodalIntakeWorkspace({
           </div>
         </div>
       )}
+
+      {activeModality === "sensor" && <SensorCsvIntake />}
 
       {/* Persistent Composite Synthesis Action Strip */}
       <section className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-neutral-300 bg-white px-5 py-4">
