@@ -176,3 +176,42 @@ class SurgeSimulationResponse(BaseModel):
     admitted_created: int
     active_surges: list[DepartmentStatus]
     message: str
+
+
+class ExtractedMedicineItem(BaseModel):
+    medicine_name: str = ''
+    strength: str | None = None
+    dosage: str | None = None
+    frequency: str | None = None
+    route: str | None = None
+    food_instruction: str | None = None
+    duration: str | None = None
+    additional_instructions: str | None = None
+    confidence: float = Field(default=0.85, ge=0.0, le=1.0)
+    unclear_fields: list[str] = Field(default_factory=list)
+
+class ClinicalDocumentResult(BaseModel):
+    document_type: Literal['LAB_REPORT', 'PRESCRIPTION', 'DISCHARGE_SUMMARY', 'INTAKE_SLIP', 'OTHER'] = 'LAB_REPORT'
+    patient_name: str | None = None
+    patient_age: str | None = None
+    patient_sex: str | None = None
+    document_date: str | None = None
+    summary: str = ''
+    findings: list[str] = Field(default_factory=list)
+    medicines: list[ExtractedMedicineItem] = Field(default_factory=list)
+    unclear_fields: list[str] = Field(default_factory=list)
+    overall_confidence: float = Field(default=0.85, ge=0.0, le=1.0)
+
+class CentralizedUploadLLMOutput(BaseModel):
+    detected_type: Literal['INJURY_PHOTO', 'CLINICAL_DOCUMENT', 'UNCLASSIFIED']
+    classification_confidence: float = Field(default=0.9, ge=0.0, le=1.0)
+    classification_reasoning: str
+    image_result: ImageTriageOutput | None = None
+    document_result: ClinicalDocumentResult | None = None
+
+class CentralizedUploadResponse(BaseModel):
+    detected_type: Literal['INJURY_PHOTO', 'CLINICAL_DOCUMENT', 'UNCLASSIFIED']
+    classification_confidence: float = Field(default=0.9, ge=0.0, le=1.0)
+    classification_reasoning: str
+    image_result: ImageTriageResponse | None = None
+    document_result: ClinicalDocumentResult | None = None
