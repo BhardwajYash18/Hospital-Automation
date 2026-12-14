@@ -72,4 +72,12 @@ export function simulatePatientSurge(staffName: string): Promise<SurgeSimulation
 export function resetTriageDemo(): Promise<{ status: string; message: string }> {
   return apiPostJson("/triage/reset", {});
 }
-export const analyzeUploadedIntake = async (..._args: any[]): Promise<any> => ({});
+export function analyzeUploadedIntake(
+  file: File,
+  clinicalNote = ""
+): Promise<any> {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("clinical_note", clinicalNote);
+  return apiPostForm("/image/analyze-upload", form);
+}
