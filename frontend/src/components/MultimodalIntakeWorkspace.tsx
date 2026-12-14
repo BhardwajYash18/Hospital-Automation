@@ -2039,7 +2039,7 @@ export default function MultimodalIntakeWorkspace({
 
                           <div className="mt-2 flex flex-wrap gap-1.5">
                             {selectedUploadItem.result.image_result.detected_conditions.map(
-                              (condition) => (
+                              (condition: string) => (
                                 <span
                                   key={condition}
                                   className="rounded-lg border border-neutral-300 bg-neutral-50 px-2.5 py-1 text-xs text-black"
