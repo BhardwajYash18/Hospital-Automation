@@ -14,6 +14,15 @@ export const OdourManagementDashboard: React.FC = () => {
   const [qaLoading, setQaLoading] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [uploadMsg, setUploadMsg] = useState<string>("");
+    const handleAlertAction = async (alertId: string, action: string) => {
+    await fetch("/api/v1/odour/alert-action", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ alert_id: alertId, action }),
+    });
+    await fetchDashboard();
+  };
+
   const fetchDashboard = async () => {
     try {
       const res = await fetch(`${API_BASE}/dashboard`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
@@ -158,6 +167,93 @@ export const OdourManagementDashboard: React.FC = () => {
         </div>
         {qaAnswer && <div className="p-4 bg-teal-50/50 border border-teal-200 rounded-lg text-sm text-slate-800 whitespace-pre-wrap leading-relaxed">{qaAnswer.answer}</div>}
       </div>
-    </div>
+    
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-6">
+        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="font-semibold text-slate-800 text-sm">Threshold Alert History</h3>
+            <span className="text-xs text-slate-500">H₂S &gt; 0.50 • NH₃ &gt; 5.0 • VOC &gt; 500</span>
+          </div>
+          <div className="space-y-2 max-h-72 overflow-y-auto">
+            {(dashboard?.alert_history ?? []).length === 0 ? (
+              <p className="text-xs text-slate-500 py-4 text-center">No threshold breaches recorded.</p>
+            ) : (
+              (dashboard?.alert_history ?? []).map((al: any) => (
+                <div key={al.id} className={`p-3 rounded-lg border text-xs ${al.severity === "CRITICAL" ? "bg-rose-50/70 border-rose-200" : "bg-amber-50/70 border-amber-200"}`}>
+                  <div className="flex items-center justify-between font-semibold">
+                    <span className={al.severity === "CRITICAL" ? "text-rose-700" : "text-amber-700"}>{al.severity} • {al.equipment_id}</span>
+                    <span className="text-slate-500 font-normal">{al.timestamp}</span>
+                  </div>
+                  <p className="text-slate-700 mt-1">{al.message}</p>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="font-semibold text-slate-800 text-sm">Recent Odour Telemetry Readings</h3>
+            <span className="text-xs text-slate-500">Latest 15 intervals</span>
+          </div>
+          <div className="overflow-x-auto max-h-72">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 text-slate-500">
+                  <th className="py-1.5 pr-2">Zone / Sensor</th>
+                  <th className="py-1.5 px-2">H₂S / NH₃ / VOC</th>
+                  <th className="py-1.5 pl-2 text-right">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {(dashboard?.recent_readings ?? []).map((row: any, idx: number) => (
+                  <tr key={idx} className="hover:bg-slate-50">
+                    <td className="py-1.5 pr-2 font-medium text-slate-700">{row.equipment_id}<div className="text-[10px] text-slate-400">{row.timestamp}</div></td>
+                    <td className="py-1.5 px-2 text-slate-600">{row.h2s_ppm} ppm • {row.nh3_ppm} ppm • {row.voc_ppb} ppb</td>
+                    <td className="py-1.5 pl-2 text-right"><span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold ${row.odour_status === "ODOUR_ALERT" ? "bg-rose-100 text-rose-700" : row.odour_status === "ELEVATED" ? "bg-amber-100 text-amber-700" : "bg-emerald-100 text-emerald-700"}`}>{row.odour_status}</span></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
+        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+          <div className="flex items-center justify-between mb-2">
+            <h3 className="font-semibold text-slate-800 text-sm">Odour Alert Queue ({(dashboard?.alert_history ?? []).filter((a: any) => !a.resolved).length} open / {(dashboard?.alert_history ?? []).length} total)</h3>
+            <span className="text-[11px] text-slate-400">Open alerts first</span>
+          </div>
+          <div className="space-y-2 max-h-56 overflow-y-auto">
+            {(dashboard?.alert_history ?? []).filter((a: any) => !a.resolved).length === 0 ? (
+              <p className="text-xs text-slate-500 py-4 text-center">All odour alerts acknowledged or resolved.</p>
+            ) : (
+              (dashboard?.alert_history ?? []).filter((a: any) => !a.resolved).slice(0, 6).map((al: any) => (
+                <div key={al.id} className="flex items-center justify-between gap-2 p-2.5 rounded-lg border border-slate-200 bg-slate-50 text-xs">
+                  <div>
+                    <div className="font-semibold text-slate-800">{al.equipment_id} • {al.severity}</div>
+                    <div className="text-slate-600 text-[11px]">{al.message}</div>
+                  </div>
+                  <div className="flex gap-1.5 shrink-0">
+                    <button onClick={() => handleAlertAction(al.id, "approve")} className="px-2 py-1 rounded bg-emerald-600 text-white text-[11px] hover:bg-emerald-700">Approve</button>
+                    <button onClick={() => handleAlertAction(al.id, "dismiss")} className="px-2 py-1 rounded bg-slate-200 text-slate-700 text-[11px] hover:bg-slate-300">Dismiss</button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+        <div className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+          <h3 className="font-semibold text-slate-800 text-sm mb-1">Daily Air Quality Digest</h3>
+          <p className="text-xs text-slate-500 mb-3">Telemetry &amp; escalation summary across monitored hospital zones</p>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+            <div className="p-3 rounded-lg bg-slate-50 border border-slate-200"><div className="text-lg font-bold text-slate-800">{dashboard?.digest?.readings_received ?? 0}</div><div className="text-[11px] text-slate-500">Readings Received</div></div>
+            <div className="p-3 rounded-lg bg-rose-50 border border-rose-200"><div className="text-lg font-bold text-rose-700">{dashboard?.digest?.alerts_raised ?? 0}</div><div className="text-[11px] text-rose-600">Alerts Raised</div></div>
+            <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200"><div className="text-lg font-bold text-emerald-700">{dashboard?.digest?.resolved_count ?? 0}</div><div className="text-[11px] text-emerald-600">Approved / Dismissed</div></div>
+            <div className="p-3 rounded-lg bg-amber-50 border border-amber-200"><div className="text-lg font-bold text-amber-700">{dashboard?.digest?.open_count ?? 0}</div><div className="text-[11px] text-amber-600">Still Open</div></div>
+          </div>
+        </div>
+      </div>
+
+</div>
   );
 };

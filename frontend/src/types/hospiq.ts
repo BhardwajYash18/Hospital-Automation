@@ -141,3 +141,29 @@ export interface SurgeSimulationResponse {
   active_surges: DepartmentStatus[];
   message: string;
 }
+
+export interface CentralizedUploadResponse {
+  document_result?: {
+    patient_name?: string | null;
+    document_type: string;
+    document_date?: string | null;
+    summary?: string | null;
+    overall_confidence: number;
+    unclear_fields: string[];
+    findings: string[];
+    conditions?: string[];
+    medicines: Array<{
+      medicine_name?: string | null;
+      strength?: string | null;
+      dosage?: string | null;
+      frequency?: string | null;
+      duration?: string | null;
+      route?: string | null;
+      food_instruction?: string | null;
+      additional_instructions?: string | null;
+      unclear_fields: string[];
+    }>;
+    [key: string]: any;
+  } | null;
+  [key: string]: any;
+}

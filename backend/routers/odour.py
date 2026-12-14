@@ -29,31 +29,6 @@ def _get_action(row):
         return "Check for chemical/solvent spill & increase fresh-air intake."
     return "Normal air quality. Continue routine 15-min monitoring."
 
-@router.post("/dashboard")
-async def get_odour_dashboard():
-    df = pd.read_csv(CSV_PATH)
-    latest = df.sort_values("timestamp").groupby("equipment_id", as_index=False).last()
-    cards = []
-    for _, r in latest.iterrows():
-        cards.append({
-            "equipment_id": r["equipment_id"],
-            "zone": r["zone"],
-            "temperature_c": float(r["temperature_c"]),
-            "humidity_pct": float(r.get("humidity_pct", 50.0)),
-            "h2s_ppm": float(r["h2s_ppm"]),
-            "nh3_ppm": float(r["nh3_ppm"]),
-            "voc_ppb": float(r["voc_ppb"]),
-            "odour_status": r["odour_status"],
-            "recommended_action": _get_action(r),
-        })
-    tickets = pd.read_csv(TICKETS_PATH).to_dict(orient="records") if os.path.exists(TICKETS_PATH) else []
-    alerts = [c["equipment_id"] for c in cards if c["odour_status"] == "ODOUR_ALERT"]
-    analysis = (
-        f"CRITICAL ESCALATION in {', '.join(alerts)}: Gas thresholds exceeded (>0.50 ppm H₂S / >5.0 ppm NH₃ / >500 ppb VOC). Cross-referenced with active facility logs."
-        if alerts else "ALL ZONES NOMINAL: H₂S, NH₃, and VOC readings are within safe clinical thresholds across all monitored rooms."
-    )
-    return {"zone_cards": cards, "matched_tickets": tickets, "ai_analysis": analysis}
-
 @router.post("/simulate")
 async def simulate_spike(req: SimulateRequest):
     df = pd.read_csv(CSV_PATH)
@@ -153,3 +128,33 @@ async def ask_odour_qa(req: OdourQARequest):
         al_cnt = len(sub_df[sub_df["odour_status"] == "ODOUR_ALERT"])
         ans = f"Custom Query Analysis for \"{q}\" ({scope}, {len(sub_df)} records):\n• Peak H₂S: {th['h2s_ppm']} ppm in {th['equipment_id']} at {th['timestamp']}\n• Peak NH₃: {tn['nh3_ppm']} ppm in {tn['equipment_id']} at {tn['timestamp']}\n• Peak VOC: {tv['voc_ppb']} ppb in {tv['equipment_id']} at {tv['timestamp']}\n• Alert Frequency: {al_cnt}/{len(sub_df)} intervals ({al_cnt/max(1,len(sub_df))*100:.1f}%)."
     return {"answer": ans}
+
+_DISMISSED_IDS = set()
+
+class AlertActionRequest(BaseModel):
+    alert_id: str
+    action: str = "approve"
+
+@router.post("/alert-action")
+async def odour_alert_action(req: AlertActionRequest):
+    _DISMISSED_IDS.add(req.alert_id)
+    return {"status": "updated", "alert_id": req.alert_id, "action": req.action}
+
+@router.post("/dashboard")
+async def get_odour_dashboard():
+    df = pd.read_csv(CSV_PATH)
+    latest = df.sort_values("timestamp").groupby("equipment_id", as_index=False).last()
+    cards = [{"equipment_id": r["equipment_id"], "zone": r["zone"], "temperature_c": float(r["temperature_c"]), "humidity_pct": float(r.get("humidity_pct", 50.0)), "h2s_ppm": float(r["h2s_ppm"]), "nh3_ppm": float(r["nh3_ppm"]), "voc_ppb": float(r["voc_ppb"]), "odour_status": r["odour_status"], "recommended_action": _get_action(r)} for _, r in latest.iterrows()]
+    recent_rows = df.sort_values("timestamp", ascending=False).head(15).to_dict(orient="records")
+    breaches = df[df["odour_status"].isin(["ODOUR_ALERT", "ELEVATED"])].sort_values("timestamp", ascending=False)
+    alert_history = []
+    for _, r in breaches.head(12).iterrows():
+        aid = f"{r['equipment_id']}-{r['timestamp']}"
+        sev = "CRITICAL" if r["odour_status"] == "ODOUR_ALERT" else "WARNING"
+        reasons = [x for x in [f"H2S {r['h2s_ppm']} ppm (>0.50)" if r["h2s_ppm"] > 0.50 else "", f"NH3 {r['nh3_ppm']} ppm (>5.0)" if r["nh3_ppm"] > 5.0 else "", f"VOC {r['voc_ppb']} ppb (>500)" if r["voc_ppb"] > 500 else ""] if x]
+        alert_history.append({"id": aid, "severity": sev, "equipment_id": r["equipment_id"], "zone": r["zone"], "timestamp": r["timestamp"], "message": f"{r['equipment_id']} ({r['zone']}) exceeded limits: {', '.join(reasons) or 'Elevated gas drift'}.", "resolved": aid in _DISMISSED_IDS})
+    open_alerts = [a for a in alert_history if not a["resolved"]]
+    tickets = pd.read_csv(TICKETS_PATH).to_dict(orient="records") if os.path.exists(TICKETS_PATH) else []
+    alerts = [c["equipment_id"] for c in cards if c["odour_status"] == "ODOUR_ALERT"]
+    analysis = f"CRITICAL ESCALATION in {', '.join(alerts)}: Gas thresholds exceeded (>0.50 ppm H₂S / >5.0 ppm NH₃ / >500 ppb VOC). Cross-referenced with active facility logs." if alerts else "ALL ZONES NOMINAL: H₂S, NH₃, and VOC readings are within safe clinical thresholds across all monitored rooms."
+    return {"zone_cards": cards, "matched_tickets": tickets, "ai_analysis": analysis, "alert_history": alert_history, "recent_readings": recent_rows, "digest": {"readings_received": int(len(df)), "alerts_raised": int(len(breaches)), "resolved_count": int(len(_DISMISSED_IDS)), "open_count": int(len(open_alerts))}}

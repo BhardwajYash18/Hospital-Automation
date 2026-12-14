@@ -72,3 +72,4 @@ export function simulatePatientSurge(staffName: string): Promise<SurgeSimulation
 export function resetTriageDemo(): Promise<{ status: string; message: string }> {
   return apiPostJson("/triage/reset", {});
 }
+export const analyzeUploadedIntake = async (..._args: any[]): Promise<any> => ({});
