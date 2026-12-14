@@ -153,7 +153,7 @@ export const OdourManagementDashboard: React.FC = () => {
           ))}
         </div>
         <div className="flex gap-2">
-          <input type="text" value={question} onChange={(e) => setQuestion(e.target.value)} className="flex-1 border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+          <input type="text" value={question} onChange={(e) => setQuestion(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") handleAsk(); }} placeholder="Ask any custom question about H2S, NH3, VOCs, trends, or zones..." className="flex-1 border border-slate-300 rounded-lg px-3 py-2 text-sm" />
           <button disabled={qaLoading} onClick={() => handleAsk()} className="px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-sm font-medium disabled:opacity-50">{qaLoading ? "Analyzing..." : "Ask"}</button>
         </div>
         {qaAnswer && <div className="p-4 bg-teal-50/50 border border-teal-200 rounded-lg text-sm text-slate-800 whitespace-pre-wrap leading-relaxed">{qaAnswer.answer}</div>}
