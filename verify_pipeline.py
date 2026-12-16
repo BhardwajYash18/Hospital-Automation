@@ -87,6 +87,16 @@ def run_verification() -> None:
         assert h_json["status"] == "ok", h_json
         print(f"[PASS] /api/v1/health -> status={h_json['status']}, gemini={h_json['gemini_configured']}")
 
+        # 1b. Authenticate as SUPER_ADMIN for protected RBAC endpoints
+        r_login = client.post(
+            "/api/v1/auth/login",
+            json={"identifier": "superadmin", "password": "HospiqDemo#2026!", "role": "SUPER_ADMIN"},
+        )
+        assert r_login.status_code == 200, r_login.text
+        token = r_login.json()["access_token"]
+        client.headers.update({"Authorization": f"Bearer {token}"})
+        print("[PASS] /api/v1/auth/login -> SUPER_ADMIN Bearer token acquired")
+
         # 2. Voice intake
         wav_bytes = _make_wav_bytes()
         r_voice = client.post(
@@ -98,7 +108,22 @@ def run_verification() -> None:
         v_json = r_voice.json()
         assert v_json["status"] == "PENDING_VERIFICATION"
         assert len(v_json["transcript"]) > 10
-        print(f"[PASS] /api/v1/voice -> engine={v_json['engine']}, status={v_json['status']}")
+        assert isinstance(v_json.get("segments"), list) and len(v_json["segments"]) >= 1
+        assert all(s["role"] in ("Clinician", "Patient", "Companion") for s in v_json["segments"])
+        print(
+            f"[PASS] /api/v1/voice -> engine={v_json['engine']}, "
+            f"segments={len(v_json['segments'])}, status={v_json['status']}"
+        )
+
+        r_voice_partial = client.post(
+            "/api/v1/voice?partial=true",
+            files={"audio_file": ("chest_pain_intake.wav", wav_bytes, "audio/wav")},
+            data={"staff_name": "Dr. A. Sharma"},
+        )
+        assert r_voice_partial.status_code == 200, r_voice_partial.text
+        vp_json = r_voice_partial.json()
+        assert vp_json["partial"] is True and len(vp_json["segments"]) >= 1, vp_json
+        print(f"[PASS] /api/v1/voice?partial=true -> segments={len(vp_json['segments'])}")
 
         # 3. Image triage
         png_bytes = _make_injury_png_bytes()
@@ -195,7 +220,7 @@ def run_verification() -> None:
         assert r_dup.status_code == 409
         print("[PASS] HITL State Machine -> ADMITTED + 409 Conflict on duplicate transition")
 
-        # 7b. Dismiss transition check on second triage item
+        # 7b. Role-tag filter & Dismiss transition check on second triage item
         r_trg2 = client.post(
             "/api/v1/triage",
             json={
@@ -204,10 +229,11 @@ def run_verification() -> None:
                 "sex": "F",
                 "arrival_mode": "Walk-in",
                 "staff_name": "Dr. A. Sharma",
-                "voice_transcript": "Mild sore throat and superficial scratch, stable.",
+                "voice_transcript": "[Clinician] Do you have chest pain or severe bleeding?\n[Patient] No, just a mild sore throat and superficial scratch, stable.",
             },
         )
         assert r_trg2.status_code == 200, r_trg2.text
+        assert r_trg2.json()["triage_level"] == "GREEN", f"Clinician question false-triggered: {r_trg2.json()}"
         trg2_id = r_trg2.json()["id"]
         r_dis = client.patch(
             f"/api/v1/triage/{trg2_id}/verify",

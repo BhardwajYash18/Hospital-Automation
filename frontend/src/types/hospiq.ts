@@ -3,6 +3,7 @@ export type VisualSeverity = "CRITICAL" | "MODERATE" | "MINOR";
 export type VideoMaxSeverity = "CRITICAL" | "MODERATE" | "MINOR" | "NONE";
 export type TriageStatus = "PENDING_VERIFICATION" | "ADMITTED" | "DISMISSED";
 export type ArrivalMode = "Walk-in" | "Ambulance" | "Wheelchair" | "Simulation";
+export type SpeakerRole = "Clinician" | "Patient" | "Companion";
 export type DepartmentName =
   | "Emergency / Trauma"
   | "Cardiology"
@@ -20,10 +21,20 @@ export interface HealthStatus {
   database: "connected" | "error";
 }
 
+export interface SpeakerSegment {
+  start: number;
+  end: number;
+  speaker_id: string;
+  role: SpeakerRole;
+  text: string;
+}
+
 export interface VoiceTranscribeResponse {
   transcript: string;
+  segments?: SpeakerSegment[];
   duration_sec: number;
   engine: string;
+  partial?: boolean;
   status: "PENDING_VERIFICATION";
 }
 
@@ -87,6 +98,17 @@ export interface TriageRecord {
   created_at: string;
 }
 
+export interface FacilityRedAlertSummary {
+  id: number;
+  asset_id: string;
+  asset_name: string;
+  location: string;
+  metric: string;
+  rule: string;
+  message: string;
+  detected_ts: string;
+}
+
 export interface DepartmentStatus {
   id: number;
   code: string;
@@ -96,6 +118,7 @@ export interface DepartmentStatus {
   occupancy_pct: number;
   surge_threshold_pct: number;
   is_surging: boolean;
+  facility_red_alerts?: string[];
 }
 
 export interface AuditLogItem {
@@ -112,6 +135,7 @@ export interface QueueDashboardResponse {
   admitted_queue: TriageRecord[];
   departments: DepartmentStatus[];
   active_surges: DepartmentStatus[];
+  facility_red_alerts?: FacilityRedAlertSummary[];
   audit_logs: AuditLogItem[];
 }
 

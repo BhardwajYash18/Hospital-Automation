@@ -1,6 +1,7 @@
 import { AudioLines, CheckCircle2, FileAudio, Mic, Sparkles, Upload } from "lucide-react";
 import { useState } from "react";
 import { transcribeLiveVoice } from "../api/hospiqApi";
+import type { SpeakerSegment } from "../types/hospiq";
 import LiveVoiceRecorder from "./LiveVoiceRecorder";
 import { AILoadingIndicator, ButtonLoader } from "./LoadingSystem";
 import { AiOrb, MotionSection } from "./MotionPrimitives";
@@ -14,6 +15,7 @@ export default function VoiceIntelligencePanel({ staffName }: VoiceIntelligenceP
   const [audioFile, setAudioFile] = useState<File | null>(null);
   const [audioPreviewUrl, setAudioPreviewUrl] = useState("");
   const [transcript, setTranscript] = useState("");
+  const [segments, setSegments] = useState<SpeakerSegment[]>([]);
   const [engine, setEngine] = useState("");
   const [durationSec, setDurationSec] = useState<number | null>(null);
   const [verified, setVerified] = useState(false);
@@ -30,6 +32,7 @@ export default function VoiceIntelligencePanel({ staffName }: VoiceIntelligenceP
     try {
       const res = await transcribeLiveVoice(file, staffName);
       setTranscript(res.transcript);
+      setSegments(res.segments || []);
       setEngine(res.engine);
       setDurationSec(res.duration_sec);
     } catch (err) {
@@ -111,6 +114,11 @@ export default function VoiceIntelligencePanel({ staffName }: VoiceIntelligenceP
               currentText={transcript}
               onTextChange={(nextText) => {
                 setTranscript(nextText);
+                setVerified(false);
+              }}
+              segments={segments}
+              onSegmentsChange={(nextSegs) => {
+                setSegments(nextSegs);
                 setVerified(false);
               }}
               onEngineUsed={(eng) => setEngine(eng)}

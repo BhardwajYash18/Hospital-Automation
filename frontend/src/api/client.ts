@@ -118,9 +118,14 @@ export function apiPatchJson<T>(path: string, body: unknown = {}): Promise<T> {
   });
 }
 
-export function apiPostForm<T>(path: string, formData: FormData): Promise<T> {
+export function apiPostForm<T>(
+  path: string,
+  formData: FormData,
+  signal?: AbortSignal
+): Promise<T> {
   return apiRequest<T>(path, {
     method: "POST",
     body: formData,
+    signal,
   });
 }

@@ -28,12 +28,15 @@ import { useEffect, useRef, useState } from "react";
 import {
   analyzeUploadedIntake,
   analyzeDistressVideo,
+  fetchFacilityRedAlerts,
   synthesizeTriage,
   transcribeLiveVoice,
 } from "../api/hospiqApi";
 import type {
   ArrivalMode,
   CentralizedUploadResponse,
+  FacilityRedAlertSummary,
+  SpeakerSegment,
   TriageRecord,
   VideoTriageResponse,
 } from "../types/hospiq";
@@ -242,6 +245,7 @@ export default function MultimodalIntakeWorkspace({
   // Voice Intake
   const [voiceFile, setVoiceFile] = useState<File | null>(null);
   const [voiceTranscript, setVoiceTranscript] = useState("");
+  const [voiceSegments, setVoiceSegments] = useState<SpeakerSegment[]>([]);
   const [voiceVerified, setVoiceVerified] = useState(false);
   const [voiceLoading, setVoiceLoading] = useState(false);
 
@@ -265,6 +269,19 @@ export default function MultimodalIntakeWorkspace({
   // Synthesis
   const [synthesizing, setSynthesizing] = useState(false);
   const [error, setError] = useState("");
+  const [facilityRedAlerts, setFacilityRedAlerts] = useState<FacilityRedAlertSummary[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    void fetchFacilityRedAlerts()
+      .then((items) => {
+        if (active) setFacilityRedAlerts(items);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const webcamVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -350,12 +367,9 @@ export default function MultimodalIntakeWorkspace({
     setError("");
 
     try {
-      const result = await transcribeLiveVoice(
-        fileToProcess,
-        staffName
-      );
-
-      setVoiceTranscript(result.transcript);
+      const res = await transcribeLiveVoice(fileToProcess, staffName);
+      setVoiceTranscript(res.transcript);
+      setVoiceSegments(res.segments || []);
       setVoiceVerified(false);
     } catch (err) {
       setError(
@@ -1243,6 +1257,27 @@ export default function MultimodalIntakeWorkspace({
         onDismiss={() => setError("")}
       />
 
+      {facilityRedAlerts.length > 0 && (
+        <div
+          role="status"
+          className="flex items-start gap-2.5 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-xs text-red-950"
+        >
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" />
+          <div className="space-y-0.5">
+            <p className="font-bold">
+              Active RED Facility Alert ({facilityRedAlerts.length}{" "}
+              {facilityRedAlerts.length === 1 ? "unit" : "units"})
+            </p>
+            <p className="text-red-900">
+              {facilityRedAlerts
+                .slice(0, 3)
+                .map((a) => `${a.asset_name} (${a.location}): ${a.message}`)
+                .join(" · ")}
+            </p>
+          </div>
+        </div>
+      )}
+
       {/* PATIENT DEMOGRAPHICS */}
 
       <section className="rounded-xl border border-neutral-300 bg-white p-4">
@@ -1409,6 +1444,11 @@ export default function MultimodalIntakeWorkspace({
               currentText={voiceTranscript}
               onTextChange={(next) => {
                 setVoiceTranscript(next);
+                setVoiceVerified(false);
+              }}
+              segments={voiceSegments}
+              onSegmentsChange={(nextSegs) => {
+                setVoiceSegments(nextSegs);
                 setVoiceVerified(false);
               }}
               staffName={staffName}

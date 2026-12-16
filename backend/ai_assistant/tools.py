@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import csv
 import re
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -21,7 +21,10 @@ def _ist_now() -> datetime:
     try:
         tz = ZoneInfo(settings.hospital_timezone)
     except Exception:
-        tz = ZoneInfo("Asia/Kolkata")
+        try:
+            tz = ZoneInfo("Asia/Kolkata")
+        except Exception:
+            tz = timezone(timedelta(hours=5, minutes=30), "IST")
     return datetime.now(tz)
 
 

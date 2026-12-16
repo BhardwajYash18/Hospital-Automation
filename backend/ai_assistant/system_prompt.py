@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -80,7 +80,10 @@ def now_ist_str() -> str:
     try:
         tz = ZoneInfo(settings.hospital_timezone)
     except Exception:
-        tz = ZoneInfo("Asia/Kolkata")
+        try:
+            tz = ZoneInfo("Asia/Kolkata")
+        except Exception:
+            tz = timezone(timedelta(hours=5, minutes=30), "IST")
     return datetime.now(tz).strftime("%Y-%m-%d %I:%M:%S %p %Z")
 
 

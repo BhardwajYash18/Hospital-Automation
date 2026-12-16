@@ -45,7 +45,7 @@ DEPT_CODE_MAP: dict[str, str] = {
     "General Medicine": "GEN",
 }
 
-_supabase_cache: tuple[str, str, Client] | None = None
+_supabase_cache: tuple[str, str, Client | None] | None = None
 
 
 def now_iso() -> str:
@@ -57,7 +57,7 @@ def is_supabase_active() -> bool:
 
 
 def get_supabase_client() -> Client | None:
-    """Return cached Supabase client when credentials are configured, else None."""
+    """Return cached reachable Supabase client when configured, falling back cleanly to None/SQLite."""
     global _supabase_cache
     if not is_supabase_active():
         return None
@@ -67,9 +67,20 @@ def get_supabase_client() -> Client | None:
         and _supabase_cache[1] == settings.supabase_service_role_key
     ):
         return _supabase_cache[2]
-    client = create_client(settings.supabase_url, settings.supabase_service_role_key)
-    _supabase_cache = (settings.supabase_url, settings.supabase_service_role_key, client)
-    return client
+    try:
+        client = create_client(settings.supabase_url, settings.supabase_service_role_key)
+        client.table("departments").select("id").limit(1).execute()
+        _supabase_cache = (settings.supabase_url, settings.supabase_service_role_key, client)
+        return client
+    except Exception as exc:
+        import logging
+
+        logging.getLogger("hospiq.db").warning(
+            "[HOSPIQ DB] Supabase unreachable (%s); activating automatic SQLite fallback.",
+            type(exc).__name__,
+        )
+        _supabase_cache = (settings.supabase_url, settings.supabase_service_role_key, None)
+        return None
 
 
 def get_database_path() -> Path:
@@ -173,7 +184,7 @@ def reset_schema() -> Path:
 
 
 def init_db() -> Path | str:
-    """Initialize active datastore (Supabase or SQLite fallback) and uploads folder."""
+    """Initialize SQLite auth/sensor/triage tables and optional Supabase departments."""
     get_uploads_dir()
     client = get_supabase_client()
     if client is not None:
@@ -181,19 +192,27 @@ def init_db() -> Path | str:
             _seed_supabase_departments(client)
         except Exception:
             pass
-        return "supabase"
 
     if not SCHEMA_PATH.exists():
         raise FileNotFoundError(f"Database schema not found at {SCHEMA_PATH}")
 
     schema_sql = SCHEMA_PATH.read_text(encoding="utf-8")
     with db_session() as conn:
+        cols = [
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(patients);").fetchall()
+        ]
+        has_users = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='users';"
+        ).fetchone()
+        if not has_users or (cols and "user_id" not in cols):
+            _drop_all_tables(conn)
         conn.executescript(schema_sql)
         seed_baseline_departments(conn)
 
     from services.seed_data import seed_all_demo_data
     seed_all_demo_data()
-    return get_database_path()
+    return "supabase" if client is not None else get_database_path()
 
 
 def check_db_health() -> str:

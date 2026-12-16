@@ -26,6 +26,7 @@ from schemas import (
     AuditLogItem,
     DepartmentName,
     DepartmentStatus,
+    FacilityRedAlertSummary,
     ImageTriageResponse,
     ProtocolCitation,
     QueueDashboardResponse,
@@ -48,25 +49,83 @@ from services.prompts import (
 router = APIRouter(prefix="/api/v1", tags=["Clinical Triage & Queue"])
 
 
-def _to_department_status(row: dict[str, Any]) -> DepartmentStatus:
+def _fetch_open_red_facility_alerts() -> list[FacilityRedAlertSummary]:
+    """Read active unverified RED alerts from sensor.db without disrupting triage if empty/uninitialized."""
+    try:
+        import sensor_store
+
+        open_alerts = sensor_store.list_alerts(asset_id=None, status="open", rule=None, limit=50)
+        red_alerts = [a for a in open_alerts if str(a.get("triage_level", "")).upper() == "RED"]
+        if not red_alerts:
+            return []
+        asset_map = {a["asset_id"]: a for a in sensor_store.list_assets()}
+        summaries: list[FacilityRedAlertSummary] = []
+        for alert in red_alerts:
+            asset = asset_map.get(alert["asset_id"], {})
+            summaries.append(
+                FacilityRedAlertSummary(
+                    id=int(alert["id"]),
+                    asset_id=str(alert["asset_id"]),
+                    asset_name=str(asset.get("name") or alert["asset_id"]),
+                    location=str(asset.get("location") or "Facility Unit"),
+                    metric=str(alert.get("metric", "")),
+                    rule=str(alert.get("rule", "")),
+                    message=str(alert.get("message", "Active critical sensor excursion")),
+                    detected_ts=str(alert.get("detected_ts", "")),
+                )
+            )
+        return summaries
+    except Exception:
+        return []
+
+
+def _match_alert_to_department(alert: FacilityRedAlertSummary, dept_name: str) -> bool:
+    haystack = f"{alert.asset_id} {alert.asset_name} {alert.location}".lower()
+    dl = dept_name.lower()
+    if "emerg" in dl or "trauma" in dl:
+        return any(k in haystack for k in ("er", "emergency", "trauma", "triage", "ot", "icu"))
+    if "cardio" in dl:
+        return any(k in haystack for k in ("cardio", "icu", "ot"))
+    if "neuro" in dl:
+        return any(k in haystack for k in ("neuro", "icu", "ot"))
+    if "ortho" in dl:
+        return any(k in haystack for k in ("ortho", "ot"))
+    if "medicine" in dl or "general" in dl:
+        return any(k in haystack for k in ("ward", "vaccine", "fridge", "cold", "pharmacy", "medicine", "general"))
+    return False
+
+
+def _to_department_status(
+    row: dict[str, Any], facility_alerts: list[FacilityRedAlertSummary] | None = None
+) -> DepartmentStatus:
     cap = int(row["capacity"])
     occ = int(row["occupied"])
     pct = round((occ / max(cap, 1)) * 100.0, 1)
     thresh = int(row["surge_threshold_pct"])
+    dept_name = row["name"]
+    matched = [
+        f"{a.asset_name} ({a.location}): {a.message}"
+        for a in (facility_alerts or [])
+        if _match_alert_to_department(a, str(dept_name))
+    ]
     return DepartmentStatus(
         id=int(row["id"]),
         code=str(row["code"]),
-        name=row["name"],
+        name=dept_name,
         capacity=cap,
         occupied=occ,
         occupancy_pct=pct,
         surge_threshold_pct=thresh,
         is_surging=pct >= thresh,
+        facility_red_alerts=matched,
     )
 
 
-def _fetch_departments() -> list[DepartmentStatus]:
-    return [_to_department_status(r) for r in fetch_departments_rows()]
+def _fetch_departments(
+    facility_alerts: list[FacilityRedAlertSummary] | None = None,
+) -> list[DepartmentStatus]:
+    alerts = facility_alerts if facility_alerts is not None else _fetch_open_red_facility_alerts()
+    return [_to_department_status(r, alerts) for r in fetch_departments_rows()]
 
 
 def _check_department_surge(department_name: str) -> tuple[bool, str | None]:
@@ -121,9 +180,31 @@ def _row_to_triage_record(row: dict[str, Any]) -> TriageRecord:
     )
 
 
+def _extract_patient_symptom_text(raw_transcript: str) -> str:
+    """Ignore [Clinician] intake questions when speaker-role tags are present."""
+    lines = [ln.strip() for ln in raw_transcript.splitlines() if ln.strip()]
+    has_role_tags = any(
+        ln.startswith(("[Clinician]", "[Patient]", "[Companion]")) for ln in lines
+    )
+    if not has_role_tags:
+        return raw_transcript.lower()
+
+    kept: list[str] = []
+    for ln in lines:
+        if ln.startswith("[Clinician]"):
+            continue
+        for prefix in ("[Patient]", "[Companion]"):
+            if ln.startswith(prefix):
+                ln = ln[len(prefix) :].strip()
+                break
+        if ln:
+            kept.append(ln)
+    return " ".join(kept).lower()
+
+
 def _offline_synthesize(req: TriageSynthesizeRequest) -> TriageSynthesisLLMOutput:
     """Deterministic clinical scoring fallback combining Voice + Image + Video rules."""
-    text = (req.voice_transcript or "").lower()
+    text = _extract_patient_symptom_text(req.voice_transcript or "")
     img = req.image_result
     vid = req.video_result
 
@@ -360,7 +441,8 @@ def verify_triage_event(
 def get_triage_queue(_: dict[str, Any] = Depends(require_roles("DOCTOR", "SUPER_ADMIN"))) -> QueueDashboardResponse:
     """Return HITL pending queue, priority-sorted admitted queue, department loads, and surges."""
     pending_rows, admitted_rows, dept_rows, audit_rows = fetch_queue_rows()
-    departments = [_to_department_status(d) for d in dept_rows]
+    facility_red_alerts = _fetch_open_red_facility_alerts()
+    departments = [_to_department_status(d, facility_red_alerts) for d in dept_rows]
     surge_map = {
         d.name: (
             f"SURGE WARNING: {d.name} at {d.occupancy_pct}% ({d.occupied}/{d.capacity} bays)."
@@ -399,14 +481,24 @@ def get_triage_queue(_: dict[str, Any] = Depends(require_roles("DOCTOR", "SUPER_
         admitted_queue=admitted,
         departments=departments,
         active_surges=[d for d in departments if d.is_surging],
+        facility_red_alerts=facility_red_alerts,
         audit_logs=audit_logs,
     )
 
 
 @router.get("/departments", response_model=list[DepartmentStatus])
+@router.get("/triage/departments", response_model=list[DepartmentStatus])
 def list_departments(_: dict[str, Any] = Depends(get_current_user)) -> list[DepartmentStatus]:
-    """List hospital departments with real-time occupancy % and surge threshold flags."""
+    """List hospital departments with real-time occupancy %, surge flags, and active RED facility alerts."""
     return _fetch_departments()
+
+
+@router.get("/triage/facility-alerts", response_model=list[FacilityRedAlertSummary])
+def list_active_red_facility_alerts(
+    _: dict[str, Any] = Depends(get_current_user),
+) -> list[FacilityRedAlertSummary]:
+    """Return unverified RED alerts from sensor.db for clinical triage & HITL warnings."""
+    return _fetch_open_red_facility_alerts()
 
 
 @router.post("/simulate/surge", response_model=SurgeSimulationResponse)

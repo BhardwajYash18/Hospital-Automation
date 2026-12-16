@@ -1,5 +1,7 @@
 import type {
+  CentralizedUploadResponse,
   DepartmentStatus,
+  FacilityRedAlertSummary,
   HealthStatus,
   ImageTriageResponse,
   QueueDashboardResponse,
@@ -18,12 +20,14 @@ export function fetchHealth(): Promise<HealthStatus> {
 
 export function transcribeLiveVoice(
   audioFile: File,
-  staffName = "Dr. A. Sharma"
+  staffName = "Dr. A. Sharma",
+  options?: { partial?: boolean; signal?: AbortSignal }
 ): Promise<VoiceTranscribeResponse> {
   const form = new FormData();
   form.append("audio_file", audioFile);
   form.append("staff_name", staffName);
-  return apiPostForm("/voice", form);
+  const path = options?.partial ? "/voice?partial=true" : "/voice";
+  return apiPostForm(path, form, options?.signal);
 }
 
 export function analyzeInjuryImage(
@@ -65,6 +69,10 @@ export function fetchDepartments(): Promise<DepartmentStatus[]> {
   return apiGetJson("/departments");
 }
 
+export function fetchFacilityRedAlerts(): Promise<FacilityRedAlertSummary[]> {
+  return apiGetJson("/triage/facility-alerts");
+}
+
 export function simulatePatientSurge(staffName: string): Promise<SurgeSimulationResponse> {
   return apiPostJson(`/simulate/surge?staff_name=${encodeURIComponent(staffName)}`, {});
 }
@@ -72,10 +80,11 @@ export function simulatePatientSurge(staffName: string): Promise<SurgeSimulation
 export function resetTriageDemo(): Promise<{ status: string; message: string }> {
   return apiPostJson("/triage/reset", {});
 }
+
 export function analyzeUploadedIntake(
   file: File,
   clinicalNote = ""
-): Promise<any> {
+): Promise<CentralizedUploadResponse> {
   const form = new FormData();
   form.append("file", file);
   form.append("clinical_note", clinicalNote);

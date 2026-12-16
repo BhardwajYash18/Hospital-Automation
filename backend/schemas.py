@@ -11,6 +11,7 @@ VisualSeverity = Literal["CRITICAL", "MODERATE", "MINOR"]
 VideoMaxSeverity = Literal["CRITICAL", "MODERATE", "MINOR", "NONE"]
 TriageStatus = Literal["PENDING_VERIFICATION", "ADMITTED", "DISMISSED"]
 ArrivalMode = Literal["Walk-in", "Ambulance", "Wheelchair", "Simulation"]
+SpeakerRole = Literal["Clinician", "Patient", "Companion"]
 DepartmentName = Literal[
     "Emergency / Trauma",
     "Cardiology",
@@ -33,11 +34,24 @@ class HealthResponse(BaseModel):
 # ---------------------------------------------------------------------------
 # Module 1: Voice Intake (/api/v1/voice)
 # ---------------------------------------------------------------------------
+class SpeakerSegment(BaseModel):
+    start: float = Field(ge=0.0)
+    end: float = Field(ge=0.0)
+    speaker_id: str = "SPEAKER_00"
+    role: SpeakerRole = "Patient"
+    text: str
+
+
 class VoiceTranscribeResponse(BaseModel):
     transcript: str
+    segments: list[SpeakerSegment] = Field(default_factory=list)
     duration_sec: float = 0.0
     engine: str
+    partial: bool = False
     status: Literal["PENDING_VERIFICATION"] = "PENDING_VERIFICATION"
+
+
+VoiceResponse = VoiceTranscribeResponse
 
 
 # ---------------------------------------------------------------------------
@@ -142,6 +156,17 @@ class TriageRecord(BaseModel):
     created_at: str
 
 
+class FacilityRedAlertSummary(BaseModel):
+    id: int
+    asset_id: str
+    asset_name: str
+    location: str
+    metric: str
+    rule: str
+    message: str
+    detected_ts: str
+
+
 class DepartmentStatus(BaseModel):
     id: int
     code: str
@@ -151,6 +176,7 @@ class DepartmentStatus(BaseModel):
     occupancy_pct: float
     surge_threshold_pct: int
     is_surging: bool
+    facility_red_alerts: list[str] = Field(default_factory=list)
 
 
 class AuditLogItem(BaseModel):
@@ -167,6 +193,7 @@ class QueueDashboardResponse(BaseModel):
     admitted_queue: list[TriageRecord]
     departments: list[DepartmentStatus]
     active_surges: list[DepartmentStatus]
+    facility_red_alerts: list[FacilityRedAlertSummary] = Field(default_factory=list)
     audit_logs: list[AuditLogItem]
 
 
@@ -179,7 +206,7 @@ class SurgeSimulationResponse(BaseModel):
 
 
 class ExtractedMedicineItem(BaseModel):
-    medicine_name: str = ''
+    medicine_name: str = ""
     strength: str | None = None
     dosage: str | None = None
     frequency: str | None = None
@@ -190,27 +217,30 @@ class ExtractedMedicineItem(BaseModel):
     confidence: float = Field(default=0.85, ge=0.0, le=1.0)
     unclear_fields: list[str] = Field(default_factory=list)
 
+
 class ClinicalDocumentResult(BaseModel):
-    document_type: Literal['LAB_REPORT', 'PRESCRIPTION', 'DISCHARGE_SUMMARY', 'INTAKE_SLIP', 'OTHER'] = 'LAB_REPORT'
+    document_type: Literal["LAB_REPORT", "PRESCRIPTION", "DISCHARGE_SUMMARY", "INTAKE_SLIP", "OTHER"] = "LAB_REPORT"
     patient_name: str | None = None
     patient_age: str | None = None
     patient_sex: str | None = None
     document_date: str | None = None
-    summary: str = ''
+    summary: str = ""
     findings: list[str] = Field(default_factory=list)
     medicines: list[ExtractedMedicineItem] = Field(default_factory=list)
     unclear_fields: list[str] = Field(default_factory=list)
     overall_confidence: float = Field(default=0.85, ge=0.0, le=1.0)
 
+
 class CentralizedUploadLLMOutput(BaseModel):
-    detected_type: Literal['INJURY_PHOTO', 'CLINICAL_DOCUMENT', 'UNCLASSIFIED']
+    detected_type: Literal["INJURY_PHOTO", "CLINICAL_DOCUMENT", "UNCLASSIFIED"]
     classification_confidence: float = Field(default=0.9, ge=0.0, le=1.0)
     classification_reasoning: str
     image_result: ImageTriageOutput | None = None
     document_result: ClinicalDocumentResult | None = None
 
+
 class CentralizedUploadResponse(BaseModel):
-    detected_type: Literal['INJURY_PHOTO', 'CLINICAL_DOCUMENT', 'UNCLASSIFIED']
+    detected_type: Literal["INJURY_PHOTO", "CLINICAL_DOCUMENT", "UNCLASSIFIED"]
     classification_confidence: float = Field(default=0.9, ge=0.0, le=1.0)
     classification_reasoning: str
     image_result: ImageTriageResponse | None = None

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -25,6 +26,9 @@ async def lifespan(_: FastAPI):
     """Initialize SQLite triage schema, baseline departments, and uploads folder."""
     init_db()
     get_uploads_dir()
+    startup_logger = logging.getLogger("hospiq.startup")
+    for warn in settings.get_readiness_warnings():
+        startup_logger.warning("[HOSPIQ Readiness] %s", warn)
     try:
         from ai_assistant.provider import probe_gemini_connectivity
         probe_gemini_connectivity(force=False)

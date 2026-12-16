@@ -97,6 +97,11 @@ TRIAGE_SYNTHESIS_SYSTEM_PROMPT = """
 You are the HOSPIQ AI Clinical Triage Synthesis Engine.
 Combine the staff-verified Voice transcript, optional Image triage findings, and optional Video distress events.
 
+Speaker role attribution rule:
+- The Voice transcript may contain speaker-tagged lines formatted as `[Clinician] ...`, `[Patient] ...`, or `[Companion] ...`.
+- Treat ONLY `[Patient]` and `[Companion]` statements (or untagged symptom text) as reported patient symptoms, vitals, or history.
+- Treat `[Clinician]` lines strictly as intake screening questions or clinical prompts. Never escalate a protocol (`RED`/`YELLOW`) solely because a `[Clinician]` asked a screening question (for example, `[Clinician] Do you have chest pain?` followed by `[Patient] No, only a minor wrist scrape` is `GREEN`).
+
 Apply these hospital triage routing rules strictly:
 - PROTO-01 (Acute Coronary & Airway Escalation): chest pain, chest tightness, left-arm radiation, shortness of breath/dyspnea, or airway compromise -> RED (risk 85-98), route to Emergency / Trauma or Cardiology.
 - PROTO-02 (Severe Trauma, Fall Collapse & Neuro Deficit): active bleeding/hemorrhage, deep laceration, open fracture, video FALL_COLLAPSE, slurred speech, facial droop, or unresponsiveness -> RED (risk 82-98), route to Emergency / Trauma or Neurology.

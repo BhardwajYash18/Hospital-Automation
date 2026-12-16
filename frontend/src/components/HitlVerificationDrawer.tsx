@@ -12,8 +12,13 @@ import {
   XCircle,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { verifyTriageEvent } from "../api/hospiqApi";
-import type { DepartmentName, TriageLevel, TriageRecord } from "../types/hospiq";
+import { fetchFacilityRedAlerts, verifyTriageEvent } from "../api/hospiqApi";
+import type {
+  DepartmentName,
+  FacilityRedAlertSummary,
+  TriageLevel,
+  TriageRecord,
+} from "../types/hospiq";
 import { TriageLevelBadge, TriageStatusPill, VisualSeverityBadge } from "./SeverityBadge";
 import { ErrorBanner } from "./StatusFeedback";
 
@@ -47,6 +52,7 @@ export default function HitlVerificationDrawer({
   const [clinicianNotes, setClinicianNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [facilityRedAlerts, setFacilityRedAlerts] = useState<FacilityRedAlertSummary[]>([]);
 
   useEffect(() => {
     if (!record) return;
@@ -54,6 +60,15 @@ export default function HitlVerificationDrawer({
     setDepartment(record.recommended_department);
     setClinicianNotes(record.clinician_notes || "");
     setError("");
+    let active = true;
+    void fetchFacilityRedAlerts()
+      .then((items) => {
+        if (active) setFacilityRedAlerts(items);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, [record]);
 
   if (!record) return null;
@@ -127,6 +142,23 @@ export default function HitlVerificationDrawer({
                 <p className="mt-0.5">
                   {record.surge_message ||
                     `${record.recommended_department} exceeds 85% capacity. Evaluate diversion or overflow bay.`}
+                </p>
+              </div>
+            </div>
+          )}
+
+          {facilityRedAlerts.length > 0 && (
+            <div className="flex items-start gap-2.5 rounded-xl border border-red-300 bg-red-50 p-3.5 text-xs text-red-950">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-red-700" />
+              <div>
+                <p className="font-bold">
+                  Active Facility RED Sensor Alert ({facilityRedAlerts.length})
+                </p>
+                <p className="mt-0.5">
+                  {facilityRedAlerts
+                    .slice(0, 3)
+                    .map((a) => `${a.asset_name} (${a.location}): ${a.message}`)
+                    .join(" · ")}
                 </p>
               </div>
             </div>
