@@ -1,5 +1,7 @@
 import type {
+  CentralizedUploadResponse,
   DepartmentStatus,
+  FacilityRedAlertSummary,
   HealthStatus,
   ImageTriageResponse,
   QueueDashboardResponse,
@@ -67,10 +69,24 @@ export function fetchDepartments(): Promise<DepartmentStatus[]> {
   return apiGetJson("/departments");
 }
 
+export function fetchFacilityRedAlerts(): Promise<FacilityRedAlertSummary[]> {
+  return apiGetJson("/triage/facility-alerts");
+}
+
 export function simulatePatientSurge(staffName: string): Promise<SurgeSimulationResponse> {
   return apiPostJson(`/simulate/surge?staff_name=${encodeURIComponent(staffName)}`, {});
 }
 
 export function resetTriageDemo(): Promise<{ status: string; message: string }> {
   return apiPostJson("/triage/reset", {});
+}
+
+export function analyzeUploadedIntake(
+  file: File,
+  clinicalNote = ""
+): Promise<CentralizedUploadResponse> {
+  const form = new FormData();
+  form.append("file", file);
+  form.append("clinical_note", clinicalNote);
+  return apiPostForm("/image/analyze-upload", form);
 }

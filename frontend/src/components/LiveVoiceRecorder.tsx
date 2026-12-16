@@ -20,6 +20,47 @@ const BAR_COUNT = 16;
 const PARTIAL_INTERVAL_MS = 3500;
 const PARTIAL_MAX_SECONDS = 15;
 const MIN_PARTIAL_SECONDS = 0.8;
+const ACTIVE_TAIL_LOCK_SEC = 4.0;
+
+function promoteLockedTurns(
+  sessionSegs: SpeakerSegment[],
+  existingLocked: SpeakerSegment[],
+  lockCutoffSec: number
+): { locked: SpeakerSegment[]; lockedUntil: number } {
+  const locked = [...existingLocked];
+  let lockedUntil =
+    locked.length > 0 ? Math.max(...locked.map((seg) => seg.end)) : 0;
+
+  for (const seg of sessionSegs) {
+    if (
+      seg.text.trim().length > 0 &&
+      seg.end <= lockCutoffSec &&
+      seg.end > lockedUntil + 0.05
+    ) {
+      locked.push({ ...seg });
+      lockedUntil = seg.end;
+    }
+  }
+  return { locked, lockedUntil };
+}
+
+function selectActiveTailSegments(
+  absSegs: SpeakerSegment[],
+  lockedCount: number,
+  lockedUntil: number
+): SpeakerSegment[] {
+  if (lockedCount === 0) return absSegs;
+  return absSegs
+    .filter((seg) => {
+      const mid = (seg.start + seg.end) / 2;
+      return mid > lockedUntil + 0.05 && seg.end > lockedUntil + 0.25;
+    })
+    .map((seg) =>
+      seg.start < lockedUntil
+        ? { ...seg, start: Number(lockedUntil.toFixed(2)) }
+        : seg
+    );
+}
 
 const ROLE_ORDER: SpeakerRole[] = ["Clinician", "Patient", "Companion"];
 const ROLE_BADGE_STYLE: Record<SpeakerRole, string> = {
@@ -148,11 +189,14 @@ export default function LiveVoiceRecorder({
   const processorRef = useRef<ScriptProcessorNode | null>(null);
   const pcmChunksRef = useRef<Float32Array[]>([]);
   const sampleRateRef = useRef(16000);
+  const totalCapturedSamplesRef = useRef(0);
   const timerRef = useRef<number | null>(null);
   const meterTimerRef = useRef<number | null>(null);
   const partialTimerRef = useRef<number | null>(null);
   const baseTextRef = useRef("");
   const baseSegmentsRef = useRef<SpeakerSegment[]>([]);
+  const lockedTurnsRef = useRef<SpeakerSegment[]>([]);
+  const sessionSegmentsRef = useRef<SpeakerSegment[]>([]);
   const latestFullTextRef = useRef("");
 
   const stopAllHardware = useCallback(() => {
@@ -241,6 +285,10 @@ export default function LiveVoiceRecorder({
     );
     if (totalSamples < Math.floor(sr * MIN_PARTIAL_SECONDS)) return;
 
+    const totalCapturedSec = totalCapturedSamplesRef.current / Math.max(1, sr);
+    const slicedSec = totalSamples / Math.max(1, sr);
+    const windowOffsetSec = Math.max(0, totalCapturedSec - slicedSec);
+
     const controller = new AbortController();
     partialAbortRef.current = controller;
     isChunkInFlightRef.current = true;
@@ -259,15 +307,35 @@ export default function LiveVoiceRecorder({
         onEngineUsed(res.engine);
       }
 
+      const lockCutoffSec = Math.max(0, totalCapturedSec - ACTIVE_TAIL_LOCK_SEC);
+      const { locked, lockedUntil } = promoteLockedTurns(
+        sessionSegmentsRef.current,
+        lockedTurnsRef.current,
+        lockCutoffSec
+      );
+      lockedTurnsRef.current = locked;
+
       const partialSegs = res.segments || [];
       if (partialSegs.length > 0) {
-        const mergedSegs = [...baseSegmentsRef.current, ...partialSegs];
+        const absPartialSegs: SpeakerSegment[] = partialSegs.map((seg) => ({
+          ...seg,
+          start: Number((windowOffsetSec + seg.start).toFixed(2)),
+          end: Number((windowOffsetSec + seg.end).toFixed(2)),
+        }));
+        const activeTail = selectActiveTailSegments(
+          absPartialSegs,
+          locked.length,
+          lockedUntil
+        );
+        const nextSession = [...locked, ...activeTail];
+        sessionSegmentsRef.current = nextSession;
+        const mergedSegs = [...baseSegmentsRef.current, ...nextSession];
         setLocalSegments(mergedSegs);
         onSegmentsChange?.(mergedSegs);
         const formatted = formatSegmentsToTranscript(mergedSegs);
         latestFullTextRef.current = formatted;
         onTextChange(formatted);
-      } else if (res.transcript.trim()) {
+      } else if (res.transcript.trim() && locked.length === 0) {
         const combined = [baseTextRef.current, res.transcript.trim()]
           .filter(Boolean)
           .join("\n")
@@ -301,6 +369,9 @@ export default function LiveVoiceRecorder({
     setErrorMessage("");
     baseTextRef.current = currentText.trim();
     baseSegmentsRef.current = currentText.trim() ? [...activeSegments] : [];
+    lockedTurnsRef.current = [];
+    sessionSegmentsRef.current = [];
+    totalCapturedSamplesRef.current = 0;
     latestFullTextRef.current = baseTextRef.current;
     setElapsedSeconds(0);
 
@@ -333,6 +404,7 @@ export default function LiveVoiceRecorder({
       processor.onaudioprocess = (ev) => {
         const input = ev.inputBuffer.getChannelData(0);
         pcmChunksRef.current.push(new Float32Array(input));
+        totalCapturedSamplesRef.current += input.length;
         let sumSq = 0;
         for (let i = 0; i < input.length; i += 1) {
           sumSq += input[i] * input[i];
@@ -391,6 +463,7 @@ export default function LiveVoiceRecorder({
 
     const capturedChunks = [...pcmChunksRef.current];
     const capturedRate = sampleRateRef.current;
+    const totalRecordedSec = totalCapturedSamplesRef.current / Math.max(1, capturedRate);
 
     stopAllHardware();
     if (isMountedRef.current) setIsListening(false);
@@ -398,6 +471,13 @@ export default function LiveVoiceRecorder({
     if (capturedChunks.length > 0) {
       setIsTranscribing(true);
       setErrorMessage("");
+      const { locked, lockedUntil } = promoteLockedTurns(
+        sessionSegmentsRef.current,
+        lockedTurnsRef.current,
+        Math.max(0, totalRecordedSec - ACTIVE_TAIL_LOCK_SEC)
+      );
+      lockedTurnsRef.current = locked;
+
       try {
         const wavBlob = encodeWav16kMono(capturedChunks, capturedRate);
         const wavFile = new File([wavBlob], "live_dictation.wav", { type: "audio/wav" });
@@ -407,8 +487,20 @@ export default function LiveVoiceRecorder({
         }
         const finalSegs = res.segments || [];
         if (finalSegs.length > 0 && isMountedRef.current) {
-          const merged = [...baseSegmentsRef.current, ...finalSegs];
+          const finalTail = selectActiveTailSegments(
+            finalSegs,
+            locked.length,
+            lockedUntil
+          );
+          const resolvedSession = [...locked, ...finalTail];
+          sessionSegmentsRef.current = resolvedSession;
+          const merged = [
+            ...baseSegmentsRef.current,
+            ...(resolvedSession.length > 0 ? resolvedSession : sessionSegmentsRef.current),
+          ];
           commitSegments(merged);
+        } else if (locked.length > 0 && isMountedRef.current) {
+          commitSegments([...baseSegmentsRef.current, ...locked]);
         } else {
           const spoken = (res.transcript || "").trim();
           if (spoken && isMountedRef.current) {

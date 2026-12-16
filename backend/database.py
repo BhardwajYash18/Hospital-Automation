@@ -45,7 +45,7 @@ DEPT_CODE_MAP: dict[str, str] = {
     "General Medicine": "GEN",
 }
 
-_supabase_cache: tuple[str, str, Client] | None = None
+_supabase_cache: tuple[str, str, Client | None] | None = None
 
 
 def now_iso() -> str:
@@ -57,7 +57,7 @@ def is_supabase_active() -> bool:
 
 
 def get_supabase_client() -> Client | None:
-    """Return cached Supabase client when credentials are configured, else None."""
+    """Return cached reachable Supabase client when configured, falling back cleanly to None/SQLite."""
     global _supabase_cache
     if not is_supabase_active():
         return None
@@ -67,9 +67,20 @@ def get_supabase_client() -> Client | None:
         and _supabase_cache[1] == settings.supabase_service_role_key
     ):
         return _supabase_cache[2]
-    client = create_client(settings.supabase_url, settings.supabase_service_role_key)
-    _supabase_cache = (settings.supabase_url, settings.supabase_service_role_key, client)
-    return client
+    try:
+        client = create_client(settings.supabase_url, settings.supabase_service_role_key)
+        client.table("departments").select("id").limit(1).execute()
+        _supabase_cache = (settings.supabase_url, settings.supabase_service_role_key, client)
+        return client
+    except Exception as exc:
+        import logging
+
+        logging.getLogger("hospiq.db").warning(
+            "[HOSPIQ DB] Supabase unreachable (%s); activating automatic SQLite fallback.",
+            type(exc).__name__,
+        )
+        _supabase_cache = (settings.supabase_url, settings.supabase_service_role_key, None)
+        return None
 
 
 def get_database_path() -> Path:

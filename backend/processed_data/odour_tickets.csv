@@ -1,0 +1,5 @@
+ticket_id,date,equipment_id,priority,note
+ODR-101,2026-12-11,Mortuary_ColdRoom_01,High,Mortuary Bay 2 evaporator fan icing noted; activated carbon air scrubber filter overdue for replacement by 14 days.
+ODR-102,2026-12-12,Mortuary_ColdRoom_01,High,Delayed forensic transfer kept 3 deceased cases in holding bay >18h; negative-pressure exhaust damper stuck at 40%.
+ODR-103,2026-12-12,BioWaste_Holding_01,Medium,Sanitation staff logged ruptured biohazard waste liner during morning pickup; enzymatic deodorizer cycle triggered.
+ODR-104,2026-12-10,ICU_Isolation_Ward_A,Low,Routine HEPA and carbon pre-filter inspection completed; negative pressure differential verified at -5 Pa.
