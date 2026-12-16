@@ -81,15 +81,16 @@ def _fetch_open_red_facility_alerts() -> list[FacilityRedAlertSummary]:
 
 def _match_alert_to_department(alert: FacilityRedAlertSummary, dept_name: str) -> bool:
     haystack = f"{alert.asset_id} {alert.asset_name} {alert.location}".lower()
-    if dept_name == "Emergency / Trauma":
+    dl = dept_name.lower()
+    if "emerg" in dl or "trauma" in dl:
         return any(k in haystack for k in ("er", "emergency", "trauma", "triage", "ot", "icu"))
-    if dept_name == "Cardiology":
+    if "cardio" in dl:
         return any(k in haystack for k in ("cardio", "icu", "ot"))
-    if dept_name == "Neurology":
+    if "neuro" in dl:
         return any(k in haystack for k in ("neuro", "icu", "ot"))
-    if dept_name == "Orthopedics":
+    if "ortho" in dl:
         return any(k in haystack for k in ("ortho", "ot"))
-    if dept_name == "General Medicine":
+    if "medicine" in dl or "general" in dl:
         return any(k in haystack for k in ("ward", "vaccine", "fridge", "cold", "pharmacy", "medicine", "general"))
     return False
 
