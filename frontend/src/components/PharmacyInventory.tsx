@@ -1,13 +1,21 @@
 import { AlertTriangle, Archive, ArrowDownLeft, ArrowUpRight, Package, Plus, Search } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { apiGetJson, apiPatchJson, apiPostJson } from "../api/client";
+import type { RouteKey } from "../config/roleNavigation";
 import type { InventoryProduct } from "../types/platform";
+import RoleKpiStrip from "./RoleKpiStrip";
 
-export default function PharmacyInventory() {
+interface PharmacyInventoryProps {
+  onNavigate?: (key: RouteKey) => void;
+}
+
+export default function PharmacyInventory({ onNavigate }: PharmacyInventoryProps) {
   const [products, setProducts] = useState<InventoryProduct[]>([]);
   const [movements, setMovements] = useState<any[]>([]);
   const [query, setQuery] = useState("");
   const [catFilter, setCatFilter] = useState("");
+  const [alertFilter, setAlertFilter] = useState<"all" | "low_stock" | "expiring">("all");
+  const [kpiTick, setKpiTick] = useState(0);
   const [showAdd, setShowAdd] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -32,6 +40,7 @@ export default function PharmacyInventory() {
       ]);
       setProducts(inv);
       setMovements(mov);
+      setKpiTick((prev) => prev + 1);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load inventory");
     }
@@ -86,9 +95,50 @@ export default function PharmacyInventory() {
   const expCount = products.filter(
     (p) => p.alerts.includes("EXPIRING SOON") || p.alerts.includes("EXPIRED")
   ).length;
+  const displayedProducts = products.filter((p) => {
+    if (alertFilter === "low_stock") {
+      return p.alerts.includes("LOW STOCK") || p.alerts.includes("OUT OF STOCK");
+    }
+    if (alertFilter === "expiring") {
+      return p.alerts.includes("EXPIRING SOON") || p.alerts.includes("EXPIRED");
+    }
+    return true;
+  });
 
   return (
     <div className="space-y-5">
+      <RoleKpiStrip
+        role="PHARMACIST"
+        refreshTrigger={kpiTick}
+        onCardAction={(action) => {
+          if (action === "low_stock") {
+            setAlertFilter((prev) => (prev === "low_stock" ? "all" : "low_stock"));
+          } else if (action === "expiring_soon") {
+            setAlertFilter((prev) => (prev === "expiring" ? "all" : "expiring"));
+          } else if (action === "cold_chain_alerts") {
+            onNavigate?.("sensor");
+          } else if (action === "pending_prescriptions") {
+            setAlertFilter("all");
+          }
+        }}
+      />
+
+      {alertFilter !== "all" && (
+        <div className="flex items-center justify-between rounded-lg border border-blue-200 bg-blue-50 px-3.5 py-2 text-xs text-blue-950">
+          <span>
+            Active Inventory Filter:{" "}
+            <strong>{alertFilter === "low_stock" ? "Low / Out of Stock" : "Expiring / Expired"}</strong>{" "}
+            ({displayedProducts.length} items)
+          </span>
+          <button
+            type="button"
+            onClick={() => setAlertFilter("all")}
+            className="font-semibold text-blue-800 hover:underline"
+          >
+            Show All
+          </button>
+        </div>
+      )}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="rounded-xl border border-[#D8E3F2] bg-white p-3.5">
           <p className="text-[11px] font-semibold text-[#64748B] uppercase">Total Products</p>
@@ -175,7 +225,7 @@ export default function PharmacyInventory() {
               </tr>
             </thead>
             <tbody className="divide-y divide-[#D8E3F2]">
-              {products.map((p) => (
+              {displayedProducts.map((p) => (
                 <tr key={p.id} className="hover:bg-[#F7F9FC]">
                   <td className="py-2.5 pr-3 font-mono">
                     <div className="font-semibold">{p.product_code}</div>

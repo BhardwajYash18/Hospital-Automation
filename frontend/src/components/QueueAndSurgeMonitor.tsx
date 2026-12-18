@@ -8,7 +8,9 @@ import {
   ShieldAlert,
   Users,
 } from "lucide-react";
+import type { RouteKey } from "../config/roleNavigation";
 import type { QueueDashboardResponse, TriageRecord } from "../types/hospiq";
+import RoleKpiStrip from "./RoleKpiStrip";
 import { TriageLevelBadge, TriageStatusPill } from "./SeverityBadge";
 import { LoadingPanel } from "./StatusFeedback";
 
@@ -17,6 +19,7 @@ interface QueueAndSurgeMonitorProps {
   loading: boolean;
   onRefresh: () => void;
   onSelectRecord: (record: TriageRecord) => void;
+  onNavigate?: (key: RouteKey) => void;
 }
 
 export default function QueueAndSurgeMonitor({
@@ -24,6 +27,7 @@ export default function QueueAndSurgeMonitor({
   loading,
   onRefresh,
   onSelectRecord,
+  onNavigate,
 }: QueueAndSurgeMonitorProps) {
   if (loading && !dashboard) {
     return <LoadingPanel message="Loading live department capacity and priority queue..." />;
@@ -37,6 +41,20 @@ export default function QueueAndSurgeMonitor({
 
   return (
     <div className="space-y-6">
+      <RoleKpiStrip
+        role="DOCTOR"
+        refreshTrigger={pending.length + admitted.length}
+        onCardAction={(action) => {
+          if ((action === "pending_hitl" || action === "critical_cases") && pending.length > 0) {
+            onSelectRecord(pending[0]);
+          } else if (action === "facility_red_alerts" && onNavigate) {
+            onNavigate("sensor");
+          } else {
+            onRefresh();
+          }
+        }}
+      />
+
       {/* Surge Banner */}
       {surges.length > 0 && (
         <div

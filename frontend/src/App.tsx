@@ -22,6 +22,7 @@ import LoginPage from "./components/LoginPage";
 import MultimodalIntakeWorkspace from "./components/MultimodalIntakeWorkspace";
 import PharmacyInventory from "./components/PharmacyInventory";
 import QueueAndSurgeMonitor from "./components/QueueAndSurgeMonitor";
+import RoleKpiStrip from "./components/RoleKpiStrip";
 import SensorDashboard from "./components/SensorDashboard";
 import FacilityCommandTab from "./components/FacilityCommandTab";
 import { OdourManagementDashboard } from "./components/OdourManagementDashboard";
@@ -322,7 +323,9 @@ export default function App() {
                 <AdminDashboard section={safeTab} onNavigate={setActiveTab} />
               )}
 
-              {safeTab === "appointments" && <AppointmentsPanel user={user} />}
+              {safeTab === "appointments" && (
+                <AppointmentsPanel user={user} onNavigate={setActiveTab} />
+              )}
 
               {safeTab.startsWith("patient_") && (
                 <AppointmentsPanel
@@ -331,7 +334,7 @@ export default function App() {
                 />
               )}
 
-              {safeTab === "inventory" && <PharmacyInventory />}
+              {safeTab === "inventory" && <PharmacyInventory onNavigate={setActiveTab} />}
 
               {safeTab === "triage" && (
                 <div className="space-y-6 animate-fade-in-up">
@@ -347,13 +350,42 @@ export default function App() {
                     loading={loadingQueue}
                     onRefresh={refreshTriage}
                     onSelectRecord={setSelectedRecord}
+                    onNavigate={setActiveTab}
                   />
                 </div>
               )}
 
-              {safeTab === "voice" && <VoiceIntelligencePanel staffName={user.full_name} />}
+              {safeTab === "voice" && (
+                <div className="space-y-5">
+                  {user.role === "NURSE" && (
+                    <RoleKpiStrip
+                      role="NURSE"
+                      onCardAction={(action) => {
+                        if (action === "unverified_intakes") setActiveTab("voice");
+                        else if (action === "distress_events" || action === "ward_crowd" || action === "waiting_queue") {
+                          setActiveTab("image");
+                        }
+                      }}
+                    />
+                  )}
+                  <VoiceIntelligencePanel staffName={user.full_name} />
+                </div>
+              )}
 
-              {safeTab === "image" && <ImageIntelligencePanel />}
+              {safeTab === "image" && (
+                <div className="space-y-5">
+                  {user.role === "NURSE" && (
+                    <RoleKpiStrip
+                      role="NURSE"
+                      onCardAction={(action) => {
+                        if (action === "unverified_intakes") setActiveTab("voice");
+                        else if (action === "waiting_queue") setActiveTab("image");
+                      }}
+                    />
+                  )}
+                  <ImageIntelligencePanel />
+                </div>
+              )}
 
               {safeTab === "video" && <VideoIntelligencePanel />}
 

@@ -1,7 +1,7 @@
 import { AudioLines, CheckCircle2, FileAudio, Mic, Sparkles, Upload } from "lucide-react";
 import { useState } from "react";
 import { transcribeLiveVoice } from "../api/hospiqApi";
-import type { SpeakerSegment } from "../types/hospiq";
+import type { SpeakerSegment, VoiceLanguage, VoiceTask } from "../types/hospiq";
 import LiveVoiceRecorder from "./LiveVoiceRecorder";
 import { AILoadingIndicator, ButtonLoader } from "./LoadingSystem";
 import { AiOrb, MotionSection } from "./MotionPrimitives";
@@ -16,6 +16,8 @@ export default function VoiceIntelligencePanel({ staffName }: VoiceIntelligenceP
   const [audioPreviewUrl, setAudioPreviewUrl] = useState("");
   const [transcript, setTranscript] = useState("");
   const [segments, setSegments] = useState<SpeakerSegment[]>([]);
+  const [voiceLanguage, setVoiceLanguage] = useState<VoiceLanguage>("auto");
+  const [voiceTask, setVoiceTask] = useState<VoiceTask>("transcribe");
   const [engine, setEngine] = useState("");
   const [durationSec, setDurationSec] = useState<number | null>(null);
   const [verified, setVerified] = useState(false);
@@ -30,7 +32,10 @@ export default function VoiceIntelligencePanel({ staffName }: VoiceIntelligenceP
     setError("");
     setLoading(true);
     try {
-      const res = await transcribeLiveVoice(file, staffName);
+      const res = await transcribeLiveVoice(file, staffName, {
+        language: voiceLanguage,
+        task: voiceTask,
+      });
       setTranscript(res.transcript);
       setSegments(res.segments || []);
       setEngine(res.engine);
@@ -122,6 +127,12 @@ export default function VoiceIntelligencePanel({ staffName }: VoiceIntelligenceP
                 setVerified(false);
               }}
               onEngineUsed={(eng) => setEngine(eng)}
+              voiceLanguage={voiceLanguage}
+              voiceTask={voiceTask}
+              onLanguageModeChange={(lang, task) => {
+                setVoiceLanguage(lang);
+                setVoiceTask(task);
+              }}
               staffName={staffName}
               disabled={loading}
             />

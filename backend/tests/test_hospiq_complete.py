@@ -17,7 +17,7 @@ if str(BACKEND_DIR) not in sys.path:
 
 from config import settings  # noqa: E402
 from database import init_db  # noqa: E402
-from routers import admin_ops, appointments, auth, inventory, patients, payments, sensors, triage  # noqa: E402
+from routers import admin_ops, appointments, auth, inventory, operations, patients, payments, sensors, triage  # noqa: E402
 from schemas import TriageSynthesizeRequest, VerifyTriageRequest  # noqa: E402
 from services.auth_service import get_current_user, require_roles  # noqa: E402
 
@@ -245,6 +245,159 @@ class TestHospiqComplete(unittest.TestCase):
             self.assertEqual(cfg["accounts"], [])
         finally:
             settings.demo_mode = orig
+
+    def test_07_role_specific_operations_kpis(self) -> None:
+        _, sa_u = self._login("superadmin", "SUPER_ADMIN")
+        _, doc_u = self._login("dr.sharma", "DOCTOR")
+        _, nurse_u = self._login("nurse.patel", "NURSE")
+        _, rec_u = self._login("reception", "RECEPTIONIST")
+        _, pat_u = self._login("patient.demo", "PATIENT")
+
+        # All 5 role KPI payloads via SUPER_ADMIN
+        res_doc = operations.get_role_kpis(role="DOCTOR", current_user=sa_u)
+        self.assertEqual(res_doc.role, "DOCTOR")
+        self.assertIsNotNone(res_doc.doctor)
+        self.assertGreaterEqual(res_doc.doctor.pending_hitl_verifications, 0)
+
+        res_nurse = operations.get_role_kpis(role="NURSE", current_user=sa_u)
+        self.assertEqual(res_nurse.role, "NURSE")
+        self.assertIsNotNone(res_nurse.nurse)
+        self.assertGreaterEqual(res_nurse.nurse.waiting_queue_total, 0)
+
+        res_pharm = operations.get_role_kpis(role="PHARMACIST", current_user=sa_u)
+        self.assertEqual(res_pharm.role, "PHARMACIST")
+        self.assertIsNotNone(res_pharm.pharmacist)
+        self.assertGreaterEqual(res_pharm.pharmacist.low_stock_alerts, 1)
+
+        res_rec = operations.get_role_kpis(role="RECEPTIONIST", current_user=sa_u)
+        self.assertEqual(res_rec.role, "RECEPTIONIST")
+        self.assertIsNotNone(res_rec.receptionist)
+        self.assertGreaterEqual(res_rec.receptionist.todays_appointments_total, 0)
+
+        res_adm = operations.get_role_kpis(role=None, current_user=sa_u)
+        self.assertEqual(res_adm.role, "ADMIN")
+        self.assertIsNotNone(res_adm.admin)
+        self.assertGreaterEqual(res_adm.admin.open_facility_and_odour_alerts, 1)
+
+        # Own-role defaults & permitted pharmacist sub-role
+        self.assertEqual(operations.get_role_kpis(role=None, current_user=doc_u).role, "DOCTOR")
+        self.assertEqual(operations.get_role_kpis(role=None, current_user=nurse_u).role, "NURSE")
+        self.assertEqual(operations.get_role_kpis(role=None, current_user=rec_u).role, "RECEPTIONIST")
+        self.assertEqual(operations.get_role_kpis(role="PHARMACIST", current_user=rec_u).role, "PHARMACIST")
+
+        # Patient and unauthorized cross-role queries rejected -> 403
+        with self.assertRaises(HTTPException) as ctx_pat:
+            operations.get_role_kpis(role=None, current_user=pat_u)
+        self.assertEqual(ctx_pat.exception.status_code, 403)
+
+        with self.assertRaises(HTTPException) as ctx_cross:
+            operations.get_role_kpis(role="ADMIN", current_user=nurse_u)
+        self.assertEqual(ctx_cross.exception.status_code, 403)
+
+    def test_08_multilingual_voice_routing(self) -> None:
+        import io
+        import wave
+        from unittest.mock import patch
+        from fastapi.testclient import TestClient
+        from main import app
+        from schemas import SpeakerSegment
+        from services.gemini_service import GeminiVoiceDiarizationOutput
+
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(16000)
+            wf.writeframes(b"\x00\x00" * 3200)
+        wav_bytes = buf.getvalue()
+
+        tok_n, _ = self._login("nurse.patel", "NURSE")
+        hdrs = {"Authorization": f"Bearer {tok_n}"}
+
+        fake_hi = GeminiVoiceDiarizationOutput(
+            language="hi",
+            transcript="[Clinician] आपको क्या समस्या है?\n[Patient] मुझे सीने में तेज दर्द हो रहा है।",
+            segments=[
+                SpeakerSegment(start=0.0, end=1.0, speaker_id="SPEAKER_00", role="Clinician", text="आपको क्या समस्या है?"),
+                SpeakerSegment(start=1.1, end=2.2, speaker_id="SPEAKER_01", role="Patient", text="मुझे सीने में तेज दर्द हो रहा है।"),
+            ],
+        )
+
+        with TestClient(app) as client:
+            with patch("routers.voice.settings.gemini_api_key", "AIza-test-key"), \
+                 patch("routers.voice.settings.dgx_voice_url", "http://127.0.0.1:8001/transcribe"), \
+                 patch("routers.voice.requests.post") as mock_whisper, \
+                 patch("routers.voice.transcribe_multilingual_voice_with_gemini", return_value=fake_hi) as mock_gem:
+
+                # Non-English (hi) skips Whisper LoRA proxy and routes to Gemini
+                r_hi = client.post(
+                    "/api/v1/voice",
+                    headers=hdrs,
+                    files={"audio_file": ("hindi_intake.wav", wav_bytes, "audio/wav")},
+                    data={"staff_name": "Nurse R. Patel", "language": "hi", "task": "transcribe"},
+                )
+                self.assertEqual(r_hi.status_code, 200, r_hi.text)
+                j_hi = r_hi.json()
+                self.assertEqual(j_hi["language"], "hi")
+                self.assertEqual(len(j_hi["segments"]), 2)
+                mock_whisper.assert_not_called()
+                mock_gem.assert_called_once()
+
+                # task="translate" also routes directly to Gemini regardless of language
+                mock_gem.reset_mock()
+                r_tr = client.post(
+                    "/api/v1/voice",
+                    headers=hdrs,
+                    files={"audio_file": ("auto_translate.wav", wav_bytes, "audio/wav")},
+                    data={"staff_name": "Nurse R. Patel", "language": "auto", "task": "translate"},
+                )
+                self.assertEqual(r_tr.status_code, 200, r_tr.text)
+                mock_whisper.assert_not_called()
+                mock_gem.assert_called_once()
+
+                # English verbatim hits local Whisper LoRA when available
+                mock_gem.reset_mock()
+                mock_whisper.return_value.ok = True
+                mock_whisper.return_value.json.return_value = {
+                    "transcript": "[Clinician] What brings you in?",
+                    "segments": [{"start": 0.0, "end": 1.0, "speaker_id": "SPEAKER_00", "role": "Clinician", "text": "What brings you in?"}],
+                    "model": "whisper-small-hospiq-lora",
+                    "partial": False,
+                }
+                r_en = client.post(
+                    "/api/v1/voice",
+                    headers=hdrs,
+                    files={"audio_file": ("en_intake.wav", wav_bytes, "audio/wav")},
+                    data={"staff_name": "Nurse R. Patel", "language": "en", "task": "transcribe"},
+                )
+                self.assertEqual(r_en.status_code, 200, r_en.text)
+                self.assertEqual(r_en.json()["engine"], "whisper-small-hospiq-lora")
+                mock_whisper.assert_called_once()
+                mock_gem.assert_not_called()
+
+                # audio/webm;codecs=opus is normalized to audio/webm cleanly
+                mock_gem.reset_mock()
+                r_webm = client.post(
+                    "/api/v1/voice",
+                    headers=hdrs,
+                    files={"audio_file": ("live_dictation.webm", b"webm-bytes", "audio/webm;codecs=opus")},
+                    data={"staff_name": "Nurse R. Patel", "language": "mr", "task": "transcribe"},
+                )
+                self.assertEqual(r_webm.status_code, 200, r_webm.text)
+                self.assertEqual(mock_gem.call_args.kwargs["mime_type"], "audio/webm")
+
+            # Real Gemini error surfaces HTTP error instead of silently returning offline-mock
+            from services.gemini_service import GeminiServiceError
+            with patch("routers.voice.settings.gemini_api_key", "AIza-test-key"), \
+                 patch("routers.voice.transcribe_multilingual_voice_with_gemini", side_effect=GeminiServiceError(502, "GEMINI_API_ERROR", "Quota exceeded")):
+                r_err = client.post(
+                    "/api/v1/voice",
+                    headers=hdrs,
+                    files={"audio_file": ("live_dictation.wav", wav_bytes, "audio/wav")},
+                    data={"staff_name": "Nurse R. Patel", "language": "mr", "task": "transcribe"},
+                )
+                self.assertEqual(r_err.status_code, 502)
+                self.assertIn("Quota exceeded", r_err.text)
 
 
 if __name__ == "__main__":

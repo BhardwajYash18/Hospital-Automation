@@ -1,7 +1,32 @@
 import { Loader2, Mic, MicOff, Radio, Square } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { transcribeLiveVoice } from "../api/hospiqApi";
-import type { SpeakerRole, SpeakerSegment } from "../types/hospiq";
+import type {
+  SpeakerRole,
+  SpeakerSegment,
+  VoiceLanguage,
+  VoiceTask,
+} from "../types/hospiq";
+
+type VoiceModeValue =
+  | "auto:transcribe"
+  | "auto:translate"
+  | "en:transcribe"
+  | "hi:transcribe"
+  | "mr:transcribe";
+
+const VOICE_MODE_OPTIONS: Array<{
+  value: VoiceModeValue;
+  label: string;
+  language: VoiceLanguage;
+  task: VoiceTask;
+}> = [
+  { value: "auto:transcribe", label: "Auto-Detect", language: "auto", task: "transcribe" },
+  { value: "auto:translate", label: "Translate -> English", language: "auto", task: "translate" },
+  { value: "en:transcribe", label: "English", language: "en", task: "transcribe" },
+  { value: "hi:transcribe", label: "Hindi (हिन्दी)", language: "hi", task: "transcribe" },
+  { value: "mr:transcribe", label: "Marathi (मराठी)", language: "mr", task: "transcribe" },
+];
 
 interface LiveVoiceRecorderProps {
   currentText: string;
@@ -10,6 +35,9 @@ interface LiveVoiceRecorderProps {
   onSegmentsChange?: (nextSegments: SpeakerSegment[]) => void;
   onListeningStop?: (finalText: string) => void;
   onEngineUsed?: (engine: string) => void;
+  voiceLanguage?: VoiceLanguage;
+  voiceTask?: VoiceTask;
+  onLanguageModeChange?: (language: VoiceLanguage, task: VoiceTask) => void;
   staffName?: string;
   disabled?: boolean;
   label?: string;
@@ -60,6 +88,24 @@ function selectActiveTailSegments(
         ? { ...seg, start: Number(lockedUntil.toFixed(2)) }
         : seg
     );
+}
+
+function dedupeSegments(segs: SpeakerSegment[]): SpeakerSegment[] {
+  const out: SpeakerSegment[] = [];
+  for (const seg of segs) {
+    const cleanText = seg.text.trim();
+    if (!cleanText) continue;
+    const prev = out[out.length - 1];
+    if (
+      prev &&
+      Math.abs(prev.start - seg.start) <= 0.25 &&
+      prev.text.trim().toLowerCase() === cleanText.toLowerCase()
+    ) {
+      continue;
+    }
+    out.push({ ...seg, text: cleanText });
+  }
+  return out;
 }
 
 const ROLE_ORDER: SpeakerRole[] = ["Clinician", "Patient", "Companion"];
@@ -159,16 +205,34 @@ function encodeWav16kMono(chunks: Float32Array[], sourceSampleRate: number): Blo
 }
 
 export default function LiveVoiceRecorder({
-  currentText,
+  currentText: _currentText,
   onTextChange,
   segments: controlledSegments,
   onSegmentsChange,
   onListeningStop,
   onEngineUsed,
+  voiceLanguage,
+  voiceTask,
+  onLanguageModeChange,
   staffName = "Dr. A. Sharma",
   disabled = false,
   label = "Live Streaming Diarization & Dictation",
 }: LiveVoiceRecorderProps) {
+  const [internalMode, setInternalMode] = useState<VoiceModeValue>("auto:transcribe");
+  const selectedModeValue: VoiceModeValue =
+    voiceLanguage && voiceTask
+      ? (`${voiceLanguage}:${voiceTask}` as VoiceModeValue)
+      : internalMode;
+  const activeMode =
+    VOICE_MODE_OPTIONS.find((opt) => opt.value === selectedModeValue) ?? VOICE_MODE_OPTIONS[0];
+
+  const handleModeSelect = (val: VoiceModeValue) => {
+    setInternalMode(val);
+    const chosen = VOICE_MODE_OPTIONS.find((opt) => opt.value === val);
+    if (chosen && onLanguageModeChange) {
+      onLanguageModeChange(chosen.language, chosen.task);
+    }
+  };
   const [isListening, setIsListening] = useState(false);
   const [isTranscribing, setIsTranscribing] = useState(false);
   const [isStreamingPartial, setIsStreamingPartial] = useState(false);
@@ -300,11 +364,20 @@ export default function LiveVoiceRecorder({
       const res = await transcribeLiveVoice(chunkFile, staffName, {
         partial: true,
         signal: controller.signal,
+        language: activeMode.language,
+        task: activeMode.task,
       });
       if (!isMountedRef.current || controller.signal.aborted) return;
 
       if (res.engine && onEngineUsed) {
         onEngineUsed(res.engine);
+      }
+
+      if (res.engine === "offline-mock") {
+        setErrorMessage(
+          "Live voice transcription fell back to offline mock. Verify GEMINI_API_KEY and retry."
+        );
+        return;
       }
 
       const lockCutoffSec = Math.max(0, totalCapturedSec - ACTIVE_TAIL_LOCK_SEC);
@@ -327,9 +400,9 @@ export default function LiveVoiceRecorder({
           locked.length,
           lockedUntil
         );
-        const nextSession = [...locked, ...activeTail];
+        const nextSession = dedupeSegments([...locked, ...activeTail]);
         sessionSegmentsRef.current = nextSession;
-        const mergedSegs = [...baseSegmentsRef.current, ...nextSession];
+        const mergedSegs = dedupeSegments([...baseSegmentsRef.current, ...nextSession]);
         setLocalSegments(mergedSegs);
         onSegmentsChange?.(mergedSegs);
         const formatted = formatSegmentsToTranscript(mergedSegs);
@@ -343,8 +416,12 @@ export default function LiveVoiceRecorder({
         latestFullTextRef.current = combined;
         onTextChange(combined);
       }
-    } catch {
-      // Partial chunk cancellations/transient drops do not interrupt live recording
+    } catch (err) {
+      if (!(err instanceof DOMException && err.name === "AbortError") && isMountedRef.current) {
+        setErrorMessage(
+          err instanceof Error ? err.message : "Live chunk transcription failed."
+        );
+      }
     } finally {
       if (partialAbortRef.current === controller) {
         partialAbortRef.current = null;
@@ -354,7 +431,14 @@ export default function LiveVoiceRecorder({
         setIsStreamingPartial(false);
       }
     }
-  }, [onEngineUsed, onSegmentsChange, onTextChange, staffName]);
+  }, [
+    activeMode.language,
+    activeMode.task,
+    onEngineUsed,
+    onSegmentsChange,
+    onTextChange,
+    staffName,
+  ]);
 
   const startListening = async () => {
     if (isStartingRef.current || isListening || isTranscribing) return;
@@ -367,12 +451,15 @@ export default function LiveVoiceRecorder({
 
     isStartingRef.current = true;
     setErrorMessage("");
-    baseTextRef.current = currentText.trim();
-    baseSegmentsRef.current = currentText.trim() ? [...activeSegments] : [];
+    baseTextRef.current = "";
+    baseSegmentsRef.current = [];
     lockedTurnsRef.current = [];
     sessionSegmentsRef.current = [];
     totalCapturedSamplesRef.current = 0;
-    latestFullTextRef.current = baseTextRef.current;
+    latestFullTextRef.current = "";
+    setLocalSegments([]);
+    onSegmentsChange?.([]);
+    onTextChange("");
     setElapsedSeconds(0);
 
     try {
@@ -481,9 +568,21 @@ export default function LiveVoiceRecorder({
       try {
         const wavBlob = encodeWav16kMono(capturedChunks, capturedRate);
         const wavFile = new File([wavBlob], "live_dictation.wav", { type: "audio/wav" });
-        const res = await transcribeLiveVoice(wavFile, staffName, { partial: false });
+        const res = await transcribeLiveVoice(wavFile, staffName, {
+          partial: false,
+          language: activeMode.language,
+          task: activeMode.task,
+        });
         if (res.engine && onEngineUsed && isMountedRef.current) {
           onEngineUsed(res.engine);
+        }
+        if (res.engine === "offline-mock") {
+          if (isMountedRef.current) {
+            setErrorMessage(
+              "Transcription engine returned offline fallback instead of live speech recognition. Check GEMINI_API_KEY / voice server and retry."
+            );
+          }
+          return;
         }
         const finalSegs = res.segments || [];
         if (finalSegs.length > 0 && isMountedRef.current) {
@@ -492,15 +591,15 @@ export default function LiveVoiceRecorder({
             locked.length,
             lockedUntil
           );
-          const resolvedSession = [...locked, ...finalTail];
+          const resolvedSession = dedupeSegments([...locked, ...finalTail]);
           sessionSegmentsRef.current = resolvedSession;
-          const merged = [
+          const merged = dedupeSegments([
             ...baseSegmentsRef.current,
             ...(resolvedSession.length > 0 ? resolvedSession : sessionSegmentsRef.current),
-          ];
+          ]);
           commitSegments(merged);
         } else if (locked.length > 0 && isMountedRef.current) {
-          commitSegments([...baseSegmentsRef.current, ...locked]);
+          commitSegments(dedupeSegments([...baseSegmentsRef.current, ...locked]));
         } else {
           const spoken = (res.transcript || "").trim();
           if (spoken && isMountedRef.current) {
@@ -526,6 +625,8 @@ export default function LiveVoiceRecorder({
       onListeningStop(latestFullTextRef.current);
     }
   }, [
+    activeMode.language,
+    activeMode.task,
     commitSegments,
     onEngineUsed,
     onListeningStop,
@@ -592,35 +693,51 @@ export default function LiveVoiceRecorder({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2">
-        {!isListening ? (
-          <button
-            type="button"
-            disabled={disabled || isTranscribing}
-            onClick={() => void startListening()}
-            className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
+        <div className="flex flex-wrap items-center gap-2">
+          {!isListening ? (
+            <button
+              type="button"
+              disabled={disabled || isTranscribing}
+              onClick={() => void startListening()}
+              className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
+            >
+              {isTranscribing ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  Finalizing Diarization...
+                </>
+              ) : (
+                <>
+                  <Mic className="h-3.5 w-3.5" />
+                  Start Mic Dictation
+                </>
+              )}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void stopListening()}
+              className="inline-flex items-center gap-2 rounded-lg bg-black px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-neutral-800"
+            >
+              <Square className="h-3.5 w-3.5 fill-current" />
+              Stop Recording
+            </button>
+          )}
+
+          <select
+            aria-label="Voice language and task"
+            disabled={disabled || isListening || isTranscribing}
+            value={activeMode.value}
+            onChange={(e) => handleModeSelect(e.target.value as VoiceModeValue)}
+            className="rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-black focus:border-blue-700 focus:outline-none disabled:opacity-50"
           >
-            {isTranscribing ? (
-              <>
-                <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                Finalizing Diarization...
-              </>
-            ) : (
-              <>
-                <Mic className="h-3.5 w-3.5" />
-                Start Mic Dictation
-              </>
-            )}
-          </button>
-        ) : (
-          <button
-            type="button"
-            onClick={() => void stopListening()}
-            className="inline-flex items-center gap-2 rounded-lg bg-black px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-neutral-800"
-          >
-            <Square className="h-3.5 w-3.5 fill-current" />
-            Stop Recording
-          </button>
-        )}
+            {VOICE_MODE_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </div>
 
         <span className="inline-flex items-center gap-1.5 text-[11px] text-neutral-600">
           {isTranscribing ? (

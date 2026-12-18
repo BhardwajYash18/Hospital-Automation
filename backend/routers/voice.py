@@ -2,19 +2,21 @@
 
 from __future__ import annotations
 
+import logging
 import wave
 from pathlib import Path
 from typing import Annotated
 
 import requests
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
-from pydantic import BaseModel, Field
 
 from config import settings
 from schemas import SpeakerSegment, VoiceTranscribeResponse
 from services.auth_service import require_roles
-from services.gemini_service import GeminiServiceError
-from services.inference_router import run_structured_inference
+from services.gemini_service import (
+    GeminiServiceError,
+    transcribe_multilingual_voice_with_gemini,
+)
 from services.media_utils import (
     AUDIO_EXT_MIME,
     AUDIO_MIME_TYPES,
@@ -23,12 +25,11 @@ from services.media_utils import (
     resolve_media_input,
 )
 
+logger = logging.getLogger("hospiq.voice")
 router = APIRouter(prefix="/api/v1/voice", tags=["Voice Intake"])
 
-
-class _GeminiTranscriptOutput(BaseModel):
-    transcript: str
-    segments: list[SpeakerSegment] = Field(default_factory=list)
+_VALID_LANGUAGES = {"auto", "en", "hi", "mr"}
+_VALID_TASKS = {"transcribe", "translate"}
 
 
 def _format_segments(segments: list[SpeakerSegment]) -> str:
@@ -128,13 +129,16 @@ def transcribe_voice_intake(
     audio_file: Annotated[UploadFile | None, File()] = None,
     file: Annotated[UploadFile | None, File()] = None,
     staff_name: Annotated[str, Form()] = "Dr. A. Sharma",
+    language: Annotated[str, Form()] = "auto",
+    task: Annotated[str, Form()] = "transcribe",
     partial: Annotated[bool, Query()] = False,
     _: dict = Depends(require_roles("NURSE", "DOCTOR", "SUPER_ADMIN")),
 ) -> VoiceTranscribeResponse:
     """
-    Transcribe and diarize live mic capture or uploaded audio using local voice_server.py
-    (whisper-small-hospiq-lora), falling back to Gemini multimodal diarization or offline mock.
-    Output loads in PENDING_VERIFICATION for staff editing before triage synthesis.
+    Transcribe/translate and diarize live mic capture or uploaded audio.
+    Routes multilingual/translation requests (language != 'en' or task == 'translate') to
+    Gemini multimodal API directly; routes English transcription through local Whisper LoRA
+    when available, falling back automatically to Gemini or offline mock.
     """
     upload = audio_file or file
     if upload is None:
@@ -143,6 +147,24 @@ def transcribe_voice_intake(
             "MEDIA_REQUIRED",
             "Provide 'audio_file' or 'file' (.wav/.webm/.mp3) for transcription.",
             field="audio_file",
+        )
+
+    lang_norm = (language or "auto").strip().lower()
+    if lang_norm not in _VALID_LANGUAGES:
+        raise_api_error(
+            400,
+            "INVALID_LANGUAGE",
+            f"Unsupported language '{language}'. Allowed: auto, en, hi, mr.",
+            field="language",
+        )
+
+    task_norm = (task or "transcribe").strip().lower()
+    if task_norm not in _VALID_TASKS:
+        raise_api_error(
+            400,
+            "INVALID_TASK",
+            f"Unsupported task '{task}'. Allowed: transcribe, translate.",
+            field="task",
         )
 
     with resolve_media_input(
@@ -157,8 +179,8 @@ def transcribe_voice_intake(
         assert media_path is not None and mime_type is not None
         duration_sec = _probe_wav_duration(media_path)
 
-        # 1. Primary: local voice_server.py (whisper-small-hospiq-lora + speaker diarization)
-        if settings.dgx_voice_url:
+        # 1. Local Whisper-Small LoRA ONLY for English verbatim transcription when running
+        if lang_norm == "en" and task_norm == "transcribe" and settings.dgx_voice_url:
             try:
                 with media_path.open("rb") as f:
                     resp = requests.post(
@@ -179,6 +201,7 @@ def transcribe_voice_intake(
                             transcript=text,
                             segments=segments,
                             duration_sec=duration_sec,
+                            language="en",
                             engine=str(payload.get("model", "whisper-small-hospiq-lora")),
                             partial=bool(payload.get("partial", partial)),
                             status="PENDING_VERIFICATION",
@@ -186,20 +209,18 @@ def transcribe_voice_intake(
             except Exception:
                 pass
 
-        # 2. Secondary: Gemini multimodal audio transcription + speaker role diarization
+        is_live_capture = (upload.filename or "").startswith("live_")
+
+        # 2. Multilingual / Translation / Fallback: Gemini Audio API with strict JSON schema
         if settings.is_gemini_configured:
             try:
-                output = run_structured_inference(
-                    system_instruction=(
-                        "Transcribe the clinical triage intake audio verbatim and split speaker turns. "
-                        "Tag each segment role strictly as 'Clinician' (asking intake questions), "
-                        "'Patient' (reporting symptoms), or 'Companion' (third speaker/caregiver). "
-                        "Return strictly valid JSON matching the schema."
-                    ),
-                    prompt_text=f"Staff: {staff_name}. Diarize and transcribe all speech turns accurately.",
-                    schema_cls=_GeminiTranscriptOutput,
-                    file_path=media_path,
+                output = transcribe_multilingual_voice_with_gemini(
+                    audio_bytes=media_path.read_bytes(),
                     mime_type=mime_type,
+                    staff_name=staff_name,
+                    language=lang_norm,
+                    task=task_norm,
+                    partial=partial,
                 )
                 segments = output.segments
                 transcript = _format_segments(segments) if segments else output.transcript.strip()
@@ -218,14 +239,33 @@ def transcribe_voice_intake(
                         transcript=transcript,
                         segments=segments,
                         duration_sec=duration_sec,
+                        language=output.language or lang_norm,
                         engine=settings.gemini_model,
                         partial=partial,
                         status="PENDING_VERIFICATION",
                     )
-            except GeminiServiceError:
-                pass
+            except GeminiServiceError as exc:
+                logger.warning(
+                    "Gemini voice transcription failed (lang=%s, task=%s, mime=%s, partial=%s): [%s] %s",
+                    lang_norm,
+                    task_norm,
+                    mime_type,
+                    partial,
+                    exc.code,
+                    exc.message,
+                )
+                raise_api_error(exc.status_code, exc.code, exc.message, field="audio_file")
 
-        # 3. Deterministic multi-speaker offline fallback
+        # 3. Guard live dictation / multilingual requests from silently injecting mock text
+        if is_live_capture or lang_norm in ("hi", "mr") or task_norm == "translate":
+            raise_api_error(
+                503,
+                "VOICE_ENGINE_UNAVAILABLE",
+                "Gemini transcription is unavailable (check GEMINI_API_KEY in backend/.env) and local Whisper does not serve non-English/live fallback.",
+                field="audio_file",
+            )
+
+        # 4. Deterministic multi-speaker offline fallback (offline test/sample clips only)
         mock_transcript, mock_segments = _offline_voice_mock(
             upload.filename or "clip.wav", duration_sec=duration_sec
         )
@@ -233,6 +273,7 @@ def transcribe_voice_intake(
             transcript=mock_transcript,
             segments=mock_segments,
             duration_sec=duration_sec,
+            language="en" if task_norm == "translate" or lang_norm == "auto" else lang_norm,
             engine="offline-mock",
             partial=partial,
             status="PENDING_VERIFICATION",

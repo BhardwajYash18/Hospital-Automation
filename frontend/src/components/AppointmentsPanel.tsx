@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { apiGetJson, apiPatchJson, apiPostJson } from "../api/client";
+import type { RouteKey } from "../config/roleNavigation";
 import type {
   AppointmentRecord,
   AppointmentSlot,
@@ -23,13 +24,15 @@ import type {
 } from "../types/platform";
 import { SkeletonTable } from "./LoadingSystem";
 import PharmacyInventory from "./PharmacyInventory";
+import RoleKpiStrip from "./RoleKpiStrip";
 
 interface AppointmentsPanelProps {
   user: AuthUser;
   patientSection?: "dashboard" | "book" | "appointments" | "payments" | "profile";
+  onNavigate?: (key: RouteKey) => void;
 }
 
-export default function AppointmentsPanel({ user, patientSection }: AppointmentsPanelProps) {
+export default function AppointmentsPanel({ user, patientSection, onNavigate }: AppointmentsPanelProps) {
   const isReceptionist = user.role === "RECEPTIONIST" || user.role === "SUPER_ADMIN";
   const isPatient = user.role === "PATIENT";
   const canBook = isReceptionist || isPatient;
@@ -216,6 +219,18 @@ export default function AppointmentsPanel({ user, patientSection }: Appointments
 
   return (
     <div className="space-y-5">
+      {!isPatient && (
+        <RoleKpiStrip
+          role="RECEPTIONIST"
+          refreshTrigger={appointments.length + payments.length}
+          onCardAction={(action) => {
+            if (action === "pending_payments") setSubTab("payments");
+            else if (action === "todays_appointments") setSubTab("appointments");
+            else if (action === "opd_crowd") onNavigate?.("video");
+          }}
+        />
+      )}
+
       {/* Sub-navigation inside Appointments & Patients (Receptionist & Super Admin) */}
       {isReceptionist && (
         <div className="flex flex-wrap gap-2 border-b border-[#D8E3F2] pb-3">
@@ -281,7 +296,7 @@ export default function AppointmentsPanel({ user, patientSection }: Appointments
         <SkeletonTable rows={4} />
       ) : null}
 
-      {subTab === "pharmacy" && isReceptionist && <PharmacyInventory />}
+      {subTab === "pharmacy" && isReceptionist && <PharmacyInventory onNavigate={onNavigate} />}
 
       {subTab === "profile" && isPatient && patients[0] && (
         <div className="rounded-xl border border-[#D8E3F2] bg-white p-5 space-y-2 text-xs max-w-lg">

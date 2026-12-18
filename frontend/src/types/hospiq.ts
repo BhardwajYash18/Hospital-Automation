@@ -4,6 +4,8 @@ export type VideoMaxSeverity = "CRITICAL" | "MODERATE" | "MINOR" | "NONE";
 export type TriageStatus = "PENDING_VERIFICATION" | "ADMITTED" | "DISMISSED";
 export type ArrivalMode = "Walk-in" | "Ambulance" | "Wheelchair" | "Simulation";
 export type SpeakerRole = "Clinician" | "Patient" | "Companion";
+export type VoiceLanguage = "auto" | "en" | "hi" | "mr";
+export type VoiceTask = "transcribe" | "translate";
 export type DepartmentName =
   | "Emergency / Trauma"
   | "Cardiology"
@@ -33,6 +35,7 @@ export interface VoiceTranscribeResponse {
   transcript: string;
   segments?: SpeakerSegment[];
   duration_sec: number;
+  language?: string;
   engine: string;
   partial?: boolean;
   status: "PENDING_VERIFICATION";

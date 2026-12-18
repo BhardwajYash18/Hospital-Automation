@@ -39,6 +39,8 @@ import type {
   SpeakerSegment,
   TriageRecord,
   VideoTriageResponse,
+  VoiceLanguage,
+  VoiceTask,
 } from "../types/hospiq";
 import {
   generateSyntheticInjuryImage,
@@ -248,6 +250,8 @@ export default function MultimodalIntakeWorkspace({
   const [voiceSegments, setVoiceSegments] = useState<SpeakerSegment[]>([]);
   const [voiceVerified, setVoiceVerified] = useState(false);
   const [voiceLoading, setVoiceLoading] = useState(false);
+  const [voiceLanguage, setVoiceLanguage] = useState<VoiceLanguage>("auto");
+  const [voiceTask, setVoiceTask] = useState<VoiceTask>("transcribe");
 
   // Unified Multi-File Image / Clinical Document Upload
   const [uploadItems, setUploadItems] = useState<UploadedIntakeItem[]>([]);
@@ -367,7 +371,10 @@ export default function MultimodalIntakeWorkspace({
     setError("");
 
     try {
-      const res = await transcribeLiveVoice(fileToProcess, staffName);
+      const res = await transcribeLiveVoice(fileToProcess, staffName, {
+        language: voiceLanguage,
+        task: voiceTask,
+      });
       setVoiceTranscript(res.transcript);
       setVoiceSegments(res.segments || []);
       setVoiceVerified(false);
@@ -1450,6 +1457,12 @@ export default function MultimodalIntakeWorkspace({
               onSegmentsChange={(nextSegs) => {
                 setVoiceSegments(nextSegs);
                 setVoiceVerified(false);
+              }}
+              voiceLanguage={voiceLanguage}
+              voiceTask={voiceTask}
+              onLanguageModeChange={(lang, task) => {
+                setVoiceLanguage(lang);
+                setVoiceTask(task);
               }}
               staffName={staffName}
               disabled={voiceLoading || synthesizing}

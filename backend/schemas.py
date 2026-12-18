@@ -46,6 +46,7 @@ class VoiceTranscribeResponse(BaseModel):
     transcript: str
     segments: list[SpeakerSegment] = Field(default_factory=list)
     duration_sec: float = 0.0
+    language: str = "auto"
     engine: str
     partial: bool = False
     status: Literal["PENDING_VERIFICATION"] = "PENDING_VERIFICATION"
@@ -245,3 +246,68 @@ class CentralizedUploadResponse(BaseModel):
     classification_reasoning: str
     image_result: ImageTriageResponse | None = None
     document_result: ClinicalDocumentResult | None = None
+
+
+# ---------------------------------------------------------------------------
+# Role-Specific Operations KPIs (/api/v1/operations/kpis)
+# ---------------------------------------------------------------------------
+KpiRoleKey = Literal["DOCTOR", "NURSE", "PHARMACIST", "RECEPTIONIST", "ADMIN"]
+
+
+class DoctorKpis(BaseModel):
+    pending_hitl_verifications: int = 0
+    critical_red_cases: int = 0
+    avg_intake_to_review_mins: float | None = None
+    ai_agreement_rate_pct: float | None = None
+    active_facility_red_alerts: int = 0
+
+
+class NurseKpis(BaseModel):
+    waiting_queue_total: int = 0
+    waiting_red: int = 0
+    waiting_yellow: int = 0
+    waiting_green: int = 0
+    unverified_multimodal_intakes: int = 0
+    avg_door_to_triage_mins: float | None = None
+    active_distress_events: int = 0
+    ward_crowd_level: int = 0
+    ward_crowd_status: str = "Normal"
+
+
+class PharmacistKpis(BaseModel):
+    pending_prescriptions: int = 0
+    low_stock_alerts: int = 0
+    expiring_soon_30d: int = 0
+    cold_chain_fridge_alerts: int = 0
+    daily_dispensed_count: int = 0
+
+
+class ReceptionistKpis(BaseModel):
+    todays_appointments_checked_in: int = 0
+    todays_appointments_total: int = 0
+    avg_opd_wait_mins: float | None = None
+    no_show_rate_pct: float = 0.0
+    pending_payments_count: int = 0
+    pending_payments_amount: float = 0.0
+    opd_lobby_crowd_level: int = 0
+    opd_lobby_crowd_status: str = "Normal"
+
+
+class AdminKpis(BaseModel):
+    daily_patient_throughput: int = 0
+    surge_status: str = "Normal"
+    dept_utilization_pct: float = 0.0
+    open_facility_and_odour_alerts: int = 0
+    alert_mttr_mins: float | None = None
+    revenue_collected_today: float = 0.0
+    hitl_compliance_pct: float = 100.0
+
+
+class RoleKpisResponse(BaseModel):
+    role: KpiRoleKey
+    generated_at: str
+    doctor: DoctorKpis | None = None
+    nurse: NurseKpis | None = None
+    pharmacist: PharmacistKpis | None = None
+    receptionist: ReceptionistKpis | None = None
+    admin: AdminKpis | None = None

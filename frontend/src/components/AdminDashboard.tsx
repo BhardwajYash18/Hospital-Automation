@@ -15,6 +15,7 @@ import { resetTriageDemo } from "../api/hospiqApi";
 import type { RouteKey } from "../config/roleNavigation";
 import { SkeletonCard, SkeletonTable } from "./LoadingSystem";
 import { AnimatedCounter, MotionSection, StaggerGrid, StaggerItem } from "./MotionPrimitives";
+import RoleKpiStrip from "./RoleKpiStrip";
 import { playConfirm } from "../utils/soundEffects";
 
 interface AdminDashboardProps {
@@ -383,6 +384,15 @@ export default function AdminDashboard({ section, onNavigate }: AdminDashboardPr
           {notice}
         </div>
       )}
+
+      {/* Live Role-Scoped Admin KPI Strip */}
+      <RoleKpiStrip
+        role="ADMIN"
+        onCardAction={(action) => {
+          if (action === "surge_status" || action === "hitl_compliance") onNavigate("triage");
+          else if (action === "facility_odour_alerts") onNavigate("sensor");
+        }}
+      />
 
       {/* Animated KPI Grid */}
       <StaggerGrid className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

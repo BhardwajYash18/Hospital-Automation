@@ -10,8 +10,11 @@ import type {
   TriageSynthesizeRequest,
   VerifyTriageRequest,
   VideoTriageResponse,
+  VoiceLanguage,
+  VoiceTask,
   VoiceTranscribeResponse,
 } from "../types/hospiq";
+import type { KpiRoleKey, RoleKpisResponse } from "../types/platform";
 import { apiGetJson, apiPatchJson, apiPostForm, apiPostJson } from "./client";
 
 export function fetchHealth(): Promise<HealthStatus> {
@@ -21,11 +24,18 @@ export function fetchHealth(): Promise<HealthStatus> {
 export function transcribeLiveVoice(
   audioFile: File,
   staffName = "Dr. A. Sharma",
-  options?: { partial?: boolean; signal?: AbortSignal }
+  options?: {
+    partial?: boolean;
+    signal?: AbortSignal;
+    language?: VoiceLanguage;
+    task?: VoiceTask;
+  }
 ): Promise<VoiceTranscribeResponse> {
   const form = new FormData();
   form.append("audio_file", audioFile);
   form.append("staff_name", staffName);
+  form.append("language", options?.language ?? "auto");
+  form.append("task", options?.task ?? "transcribe");
   const path = options?.partial ? "/voice?partial=true" : "/voice";
   return apiPostForm(path, form, options?.signal);
 }
@@ -71,6 +81,11 @@ export function fetchDepartments(): Promise<DepartmentStatus[]> {
 
 export function fetchFacilityRedAlerts(): Promise<FacilityRedAlertSummary[]> {
   return apiGetJson("/triage/facility-alerts");
+}
+
+export function fetchRoleKpis(role?: KpiRoleKey): Promise<RoleKpisResponse> {
+  const qs = role ? `?role=${encodeURIComponent(role)}` : "";
+  return apiGetJson(`/operations/kpis${qs}`);
 }
 
 export function simulatePatientSurge(staffName: string): Promise<SurgeSimulationResponse> {

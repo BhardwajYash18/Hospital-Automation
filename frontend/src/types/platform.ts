@@ -104,3 +104,64 @@ export interface InventoryProduct {
   is_archived: boolean;
   alerts: string[];
 }
+
+export type KpiRoleKey = "DOCTOR" | "NURSE" | "PHARMACIST" | "RECEPTIONIST" | "ADMIN";
+
+export interface DoctorKpis {
+  pending_hitl_verifications: number;
+  critical_red_cases: number;
+  avg_intake_to_review_mins: number | null;
+  ai_agreement_rate_pct: number | null;
+  active_facility_red_alerts: number;
+}
+
+export interface NurseKpis {
+  waiting_queue_total: number;
+  waiting_red: number;
+  waiting_yellow: number;
+  waiting_green: number;
+  unverified_multimodal_intakes: number;
+  avg_door_to_triage_mins: number | null;
+  active_distress_events: number;
+  ward_crowd_level: number;
+  ward_crowd_status: string;
+}
+
+export interface PharmacistKpis {
+  pending_prescriptions: number;
+  low_stock_alerts: number;
+  expiring_soon_30d: number;
+  cold_chain_fridge_alerts: number;
+  daily_dispensed_count: number;
+}
+
+export interface ReceptionistKpis {
+  todays_appointments_checked_in: number;
+  todays_appointments_total: number;
+  avg_opd_wait_mins: number | null;
+  no_show_rate_pct: number;
+  pending_payments_count: number;
+  pending_payments_amount: number;
+  opd_lobby_crowd_level: number;
+  opd_lobby_crowd_status: string;
+}
+
+export interface AdminKpis {
+  daily_patient_throughput: number;
+  surge_status: string;
+  dept_utilization_pct: number;
+  open_facility_and_odour_alerts: number;
+  alert_mttr_mins: number | null;
+  revenue_collected_today: number;
+  hitl_compliance_pct: number;
+}
+
+export interface RoleKpisResponse {
+  role: KpiRoleKey;
+  generated_at: string;
+  doctor: DoctorKpis | null;
+  nurse: NurseKpis | null;
+  pharmacist: PharmacistKpis | null;
+  receptionist: ReceptionistKpis | null;
+  admin: AdminKpis | null;
+}

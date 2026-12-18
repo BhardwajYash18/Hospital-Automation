@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import logging
 import time
 from pathlib import Path
 from typing import TypeVar
 
 from google import genai
 from google.genai import types
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
 from config import settings
+from schemas import SpeakerSegment
+
+logger = logging.getLogger("hospiq.gemini")
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -36,8 +40,21 @@ def _build_client() -> genai.Client:
         )
     return genai.Client(
         api_key=settings.gemini_api_key,
-        http_options=types.HttpOptions(timeout=12_000),
+        http_options=types.HttpOptions(timeout=30_000),
     )
+
+
+def _normalize_audio_mime(mime_type: str | None) -> str:
+    clean = (mime_type or "audio/wav").split(";")[0].strip().lower()
+    if clean in ("video/webm", "audio/webm"):
+        return "audio/webm"
+    if clean == "audio/mp3":
+        return "audio/mpeg"
+    if clean == "audio/x-wav":
+        return "audio/wav"
+    if clean == "audio/x-m4a":
+        return "audio/mp4"
+    return clean or "audio/wav"
 
 
 def _validate_response(response: object, schema_cls: type[T]) -> T:
@@ -51,6 +68,7 @@ def _validate_response(response: object, schema_cls: type[T]) -> T:
     try:
         return schema_cls.model_validate_json(raw_text)
     except ValidationError as exc:
+        logger.warning("Gemini schema validation failed for %s: %s (raw=%r)", schema_cls.__name__, exc, raw_text[:400])
         raise GeminiServiceError(
             status_code=422,
             code="SCHEMA_VALIDATION_FAILED",
@@ -87,6 +105,7 @@ def generate_structured_inline(
     except GeminiServiceError:
         raise
     except Exception as exc:
+        logger.warning("Gemini inline API error (model=%s, mime=%s): %s", settings.gemini_model, mime_type, exc)
         raise GeminiServiceError(
             status_code=502,
             code="GEMINI_API_ERROR",
@@ -194,4 +213,101 @@ def generate_structured_media(
         schema_cls=schema_cls,
         media_bytes=file_path.read_bytes(),
         mime_type=mime_type,
+    )
+
+
+class GeminiVoiceDiarizationOutput(BaseModel):
+    """Structured multilingual audio transcription, translation, and speaker diarization schema."""
+
+    language: str = "en"
+    transcript: str = ""
+    segments: list[SpeakerSegment] = Field(default_factory=list)
+
+
+def transcribe_multilingual_voice_with_gemini(
+    *,
+    audio_bytes: bytes,
+    mime_type: str,
+    staff_name: str,
+    language: str = "auto",
+    task: str = "transcribe",
+    partial: bool = False,
+) -> GeminiVoiceDiarizationOutput:
+    """
+    Transcribe/translate multilingual clinical audio (English, Hindi, Marathi, Hinglish)
+    with speaker diarization and clinical role tagging via google-genai structured JSON.
+    """
+    lang_map = {
+        "auto": "auto-detect (English, Hindi, Marathi, or Hinglish code-mixed speech)",
+        "en": "English",
+        "hi": "Hindi (including Hinglish code-mixed speech)",
+        "mr": "Marathi",
+    }
+    lang_desc = lang_map.get(language, lang_map["auto"])
+
+    task_rule = (
+        "TASK = TRANSLATE: Translate every speaker turn accurately into clear, concise clinical English, "
+        "preserving exact symptom details, onset timings, severity, and speaker identity. Populate `transcript` "
+        "and each `segments[i].text` strictly in English."
+        if task == "translate"
+        else "TASK = TRANSCRIBE: Preserve the spoken language verbatim in each turn (use Devanagari script "
+        "for spoken Hindi/Marathi phrases, or natural Hinglish/English as spoken)."
+    )
+
+    clean_mime = _normalize_audio_mime(mime_type)
+    silence_rule = (
+        "This is a rolling live chunk (`partial=true`); if only silence or background noise is audible with "
+        "no clear speech, return `transcript: \"\"` and `segments: []` without inventing any words."
+        if partial
+        else "Never invent or guess words on silence or noise; if no intelligible speech is present, return `transcript: \"\"` and `segments: []`."
+    )
+
+    system_instruction = (
+        "You are a multilingual hospital triage audio transcription and speaker diarization assistant (HOSPIQ AI).\n"
+        f"Expected / hinted language: {lang_desc}.\n"
+        f"{task_rule}\n"
+        "Diarization & clinical role assignment rules:\n"
+        "- Split speaker turns cleanly with timestamps (`start`, `end` in seconds) and sequential `speaker_id` labels "
+        "(`SPEAKER_00`, `SPEAKER_01`, `SPEAKER_02`, ...).\n"
+        "- Assign `role` strictly as 'Clinician', 'Patient', or 'Companion'.\n"
+        "- In a 2-speaker conversation, assign roles strictly as 'Clinician' and 'Patient' (NEVER 'Companion'). "
+        "Use 'Companion' only when 3 or more distinct speakers exist and the extra speaker is a caregiver/relative.\n"
+        "- Tag clinical intake or screening questions asking about symptoms, pain location, onset, or fever across "
+        "English, Hindi, Marathi, or Hinglish as 'Clinician'.\n"
+        "- Tag symptom/history reports as 'Patient'.\n"
+        "- Report `language` as one of `'en'`, `'hi'`, `'mr'`, or `'hinglish'` matching the audio.\n"
+        f"- {silence_rule}\n"
+        "Return strictly valid JSON matching the schema."
+    )
+
+    prompt_text = (
+        f"Intake clinician on duty: {staff_name}. "
+        f"Requested language='{language}', task='{task}'. "
+        "Transcribe/diarize strictly what is audible in this audio clip."
+    )
+
+    if len(audio_bytes) > INLINE_BYTES_THRESHOLD:
+        import tempfile
+
+        suffix = ".wav" if "wav" in clean_mime else ".webm"
+        tmp = tempfile.NamedTemporaryFile(suffix=suffix, delete=False)
+        try:
+            tmp.write(audio_bytes)
+            tmp.close()
+            return generate_structured_from_file(
+                system_instruction=system_instruction,
+                prompt_text=prompt_text,
+                file_path=Path(tmp.name),
+                mime_type=clean_mime,
+                schema_cls=GeminiVoiceDiarizationOutput,
+            )
+        finally:
+            Path(tmp.name).unlink(missing_ok=True)
+
+    return generate_structured_inline(
+        system_instruction=system_instruction,
+        prompt_text=prompt_text,
+        schema_cls=GeminiVoiceDiarizationOutput,
+        media_bytes=audio_bytes,
+        mime_type=clean_mime,
     )

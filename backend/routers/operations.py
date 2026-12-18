@@ -4,13 +4,54 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
 from database import db_session, now_iso
+from schemas import RoleKpisResponse
 from services.auth_service import get_current_user, record_security_audit, require_roles
+from services.kpi_service import build_role_kpis
 
 router = APIRouter(prefix="/api/v1", tags=["Operations & Departments"])
+kpi_router = APIRouter(prefix="/api/v1/operations", tags=["Operations KPIs"])
+
+_ALLOWED_KPI_ROLES = ("DOCTOR", "NURSE", "PHARMACIST", "RECEPTIONIST", "ADMIN")
+
+
+@kpi_router.get("/kpis", response_model=RoleKpisResponse)
+def get_role_kpis(
+    role: str | None = Query(default=None),
+    current_user: dict[str, Any] = Depends(get_current_user),
+) -> RoleKpisResponse:
+    """Return live database-backed KPI metrics scoped to the caller's RBAC role."""
+    caller_role = str(current_user.get("role", "")).upper()
+    if caller_role == "PATIENT":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Role not authorized for operational KPIs.",
+        )
+
+    default_role = "ADMIN" if caller_role == "SUPER_ADMIN" else caller_role
+    raw_target = (role or default_role).strip().upper()
+    target_role = "ADMIN" if raw_target == "SUPER_ADMIN" else raw_target
+
+    if target_role not in _ALLOWED_KPI_ROLES:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Unsupported KPI role '{raw_target}'. Allowed: {', '.join(_ALLOWED_KPI_ROLES)}.",
+        )
+
+    if caller_role != "SUPER_ADMIN":
+        allowed_for_caller = (
+            {"RECEPTIONIST", "PHARMACIST"} if caller_role == "RECEPTIONIST" else {caller_role}
+        )
+        if target_role not in allowed_for_caller:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"Role '{caller_role}' cannot query KPIs for '{target_role}'.",
+            )
+
+    return build_role_kpis(target_role)  # type: ignore[arg-type]
 
 
 class TaskCreateRequest(BaseModel):
