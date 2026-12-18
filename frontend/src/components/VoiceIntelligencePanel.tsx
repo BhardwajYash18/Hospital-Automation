@@ -2,6 +2,7 @@ import { AudioLines, CheckCircle2, FileAudio, Mic, Sparkles, Upload } from "luci
 import { useState } from "react";
 import { transcribeLiveVoice } from "../api/hospiqApi";
 import type { SpeakerSegment, VoiceLanguage, VoiceTask } from "../types/hospiq";
+import DualTranscriptPanel from "./DualTranscriptPanel";
 import LiveVoiceRecorder from "./LiveVoiceRecorder";
 import { AILoadingIndicator, ButtonLoader } from "./LoadingSystem";
 import { AiOrb, MotionSection } from "./MotionPrimitives";
@@ -18,6 +19,8 @@ export default function VoiceIntelligencePanel({ staffName }: VoiceIntelligenceP
   const [segments, setSegments] = useState<SpeakerSegment[]>([]);
   const [voiceLanguage, setVoiceLanguage] = useState<VoiceLanguage>("auto");
   const [voiceTask, setVoiceTask] = useState<VoiceTask>("transcribe");
+  const [detectedLang, setDetectedLang] = useState<string>("auto");
+  const [recordingBusy, setRecordingBusy] = useState(false);
   const [engine, setEngine] = useState("");
   const [durationSec, setDurationSec] = useState<number | null>(null);
   const [verified, setVerified] = useState(false);
@@ -36,8 +39,9 @@ export default function VoiceIntelligencePanel({ staffName }: VoiceIntelligenceP
         language: voiceLanguage,
         task: voiceTask,
       });
-      setTranscript(res.transcript);
+      setTranscript(res.english_transcript || res.transcript);
       setSegments(res.segments || []);
+      setDetectedLang(res.conversation_patient_language || res.language || voiceLanguage);
       setEngine(res.engine);
       setDurationSec(res.duration_sec);
     } catch (err) {
@@ -126,6 +130,8 @@ export default function VoiceIntelligencePanel({ staffName }: VoiceIntelligenceP
                 setSegments(nextSegs);
                 setVerified(false);
               }}
+              onDetectedLanguage={(lang) => setDetectedLang(lang)}
+              onListeningStateChange={(active) => setRecordingBusy(active)}
               onEngineUsed={(eng) => setEngine(eng)}
               voiceLanguage={voiceLanguage}
               voiceTask={voiceTask}
@@ -173,57 +179,60 @@ export default function VoiceIntelligencePanel({ staffName }: VoiceIntelligenceP
           </div>
 
           <div className="space-y-4">
-            {loading && <AILoadingIndicator label="Transcribing audio..." />}
+            {loading && <AILoadingIndicator label="Transcribing and translating audio..." />}
             {error && <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-xs text-red-700">{error}</div>}
 
-            <div>
-              <div className="flex items-center justify-between mb-1.5">
-                <label className="text-xs font-bold text-[#172B4D]">Speech-to-Text Transcript</label>
-                {engine && (
+            <DualTranscriptPanel
+              englishTranscript={transcript}
+              onEnglishTranscriptChange={(nextText) => {
+                setTranscript(nextText);
+                setVerified(false);
+              }}
+              segments={segments}
+              onSegmentsChange={(nextSegs) => {
+                setSegments(nextSegs);
+                setVerified(false);
+              }}
+              detectedLanguage={detectedLang}
+              disabled={recordingBusy || loading}
+              doctorPlaceholder="Transcribed English speech will appear here for clinician review and editing..."
+              headerBadge={
+                engine ? (
                   <span className="rounded bg-[#EFF6FF] border border-[#D8E3F2] px-2 py-0.5 text-[10px] font-semibold text-[#1E40AF]">
                     Engine: {engine} {durationSec ? `• ${durationSec}s` : ""}
                   </span>
-                )}
-              </div>
-              <textarea
-                rows={7}
-                value={transcript}
-                onChange={(e) => {
-                  setTranscript(e.target.value);
-                  setVerified(false);
-                }}
-                placeholder="Transcribed speech will appear here for clinician review and editing..."
-                className="w-full rounded-xl border border-[#D8E3F2] px-3.5 py-2.5 text-xs text-[#172B4D] focus:border-[#2563EB] focus:outline-none"
-              />
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <button
-                type="button"
-                disabled={!transcript.trim() || loading}
-                onClick={() => {
-                  playConfirm();
-                  setVerified(true);
-                }}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1E40AF] disabled:opacity-50"
-              >
-                {loading ? (
-                  <ButtonLoader label="Processing..." />
-                ) : verified ? (
-                  <>
-                    <CheckCircle2 className="h-3.5 w-3.5" /> Transcript Verified
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="h-3.5 w-3.5" /> Verify Transcript
-                  </>
-                )}
-              </button>
-              <span className="inline-flex items-center gap-1 text-[11px] text-[#64748B]">
-                <FileAudio className="h-3.5 w-3.5 text-[#2563EB]" />
-                1. Provide audio → 2. Process speech → 3. Verify transcript
-              </span>
-            </div>
+                ) : null
+              }
+              doctorActions={
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={!transcript.trim() || loading}
+                    onClick={() => {
+                      playConfirm();
+                      setVerified(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-[#2563EB] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1E40AF] disabled:opacity-50"
+                  >
+                    {loading ? (
+                      <ButtonLoader label="Processing..." />
+                    ) : verified ? (
+                      <>
+                        <CheckCircle2 className="h-3.5 w-3.5" /> Transcript Verified
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="h-3.5 w-3.5" /> Verify Transcript
+                      </>
+                    )}
+                  </button>
+                  <span className="inline-flex items-center gap-1 text-[11px] text-[#64748B]">
+                    <FileAudio className="h-3.5 w-3.5 text-[#2563EB]" />
+                    1. Provide audio → 2. Dual view → 3. Verify transcript
+                  </span>
+                </div>
+              }
+            />
           </div>
         </div>
       </div>

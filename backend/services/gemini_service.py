@@ -217,11 +217,70 @@ def generate_structured_media(
 
 
 class GeminiVoiceDiarizationOutput(BaseModel):
-    """Structured multilingual audio transcription, translation, and speaker diarization schema."""
+    """Single-pass structured multilingual transcription, bidirectional translation, and diarization."""
 
     language: str = "en"
+    conversation_patient_language: str = "en"
     transcript: str = ""
+    english_transcript: str = ""
+    native_transcript: str = ""
     segments: list[SpeakerSegment] = Field(default_factory=list)
+
+
+def _finalize_gemini_voice_output(
+    out: GeminiVoiceDiarizationOutput, requested_lang: str
+) -> GeminiVoiceDiarizationOutput:
+    """Guarantee bidirectional native_text + english_text across every turn and formatted transcripts."""
+    seg_non_en = next(
+        (
+            str(s.detected_language).strip().lower()
+            for s in out.segments
+            if s.detected_language and str(s.detected_language).strip().lower() not in ("en", "auto", "")
+        ),
+        "",
+    )
+    lang_hint = (requested_lang or "").strip().lower()
+    patient_lang = (out.conversation_patient_language or "").strip().lower()
+    if patient_lang in ("", "auto") or (patient_lang == "en" and seg_non_en):
+        patient_lang = seg_non_en or (out.language or "").strip().lower()
+    if patient_lang in ("", "auto"):
+        patient_lang = lang_hint if lang_hint not in ("", "auto") else "en"
+
+    normalized: list[SpeakerSegment] = []
+    for seg in out.segments:
+        native = (seg.native_text or seg.text or seg.english_text).strip()
+        english = (seg.english_text or seg.text or seg.native_text).strip()
+        if not native and not english:
+            continue
+        native = native or english
+        english = english or native
+        seg_lang = (seg.detected_language or "").strip().lower()
+        if seg_lang in ("", "auto") or (patient_lang != "en" and seg.role == "Clinician" and native != english):
+            seg_lang = patient_lang
+        normalized.append(
+            SpeakerSegment(
+                start=seg.start,
+                end=seg.end,
+                speaker_id=seg.speaker_id or "SPEAKER_00",
+                role=seg.role,
+                text=english,
+                native_text=native,
+                english_text=english,
+                detected_language=seg_lang or patient_lang,
+            )
+        )
+
+    eng_lines = "\n".join(f"[{s.role}] {s.english_text}" for s in normalized)
+    nat_lines = "\n".join(f"[{s.role}] {s.native_text}" for s in normalized)
+    fallback = (out.english_transcript or out.transcript or out.native_transcript).strip()
+    return GeminiVoiceDiarizationOutput(
+        language=patient_lang,
+        conversation_patient_language=patient_lang,
+        transcript=eng_lines or fallback,
+        english_transcript=eng_lines or fallback,
+        native_transcript=nat_lines or (out.native_transcript or out.transcript).strip() or fallback,
+        segments=normalized,
+    )
 
 
 def transcribe_multilingual_voice_with_gemini(
@@ -234,48 +293,43 @@ def transcribe_multilingual_voice_with_gemini(
     partial: bool = False,
 ) -> GeminiVoiceDiarizationOutput:
     """
-    Transcribe/translate multilingual clinical audio (English, Hindi, Marathi, Hinglish)
-    with speaker diarization and clinical role tagging via google-genai structured JSON.
+    Transcribe and bidirectionally translate clinical audio (English <-> Marathi/Hindi/etc.)
+    with speaker diarization and role tagging in a single google-genai structured pass.
     """
     lang_map = {
-        "auto": "auto-detect (English, Hindi, Marathi, or Hinglish code-mixed speech)",
+        "auto": "auto-detect (English, Hindi, Marathi, Gujarati, Tamil, or Hinglish code-mixed speech)",
         "en": "English",
         "hi": "Hindi (including Hinglish code-mixed speech)",
         "mr": "Marathi",
     }
     lang_desc = lang_map.get(language, lang_map["auto"])
 
-    task_rule = (
-        "TASK = TRANSLATE: Translate every speaker turn accurately into clear, concise clinical English, "
-        "preserving exact symptom details, onset timings, severity, and speaker identity. Populate `transcript` "
-        "and each `segments[i].text` strictly in English."
-        if task == "translate"
-        else "TASK = TRANSCRIBE: Preserve the spoken language verbatim in each turn (use Devanagari script "
-        "for spoken Hindi/Marathi phrases, or natural Hinglish/English as spoken)."
-    )
-
-    clean_mime = _normalize_audio_mime(mime_type)
     silence_rule = (
         "This is a rolling live chunk (`partial=true`); if only silence or background noise is audible with "
-        "no clear speech, return `transcript: \"\"` and `segments: []` without inventing any words."
+        "no clear speech, return empty strings for all transcripts and `segments: []` without inventing any words."
         if partial
-        else "Never invent or guess words on silence or noise; if no intelligible speech is present, return `transcript: \"\"` and `segments: []`."
+        else "Never invent or guess words on silence or noise; if no intelligible speech is present, return empty strings and `segments: []`."
     )
 
     system_instruction = (
-        "You are a multilingual hospital triage audio transcription and speaker diarization assistant (HOSPIQ AI).\n"
-        f"Expected / hinted language: {lang_desc}.\n"
-        f"{task_rule}\n"
+        "You are a multilingual hospital triage audio transcription, bidirectional translation, and speaker diarization assistant (HOSPIQ AI).\n"
+        f"Expected / hinted patient language: {lang_desc} (mode: '{task}').\n"
+        "Single-pass bidirectional dual-window rules (REQUIRED):\n"
+        "1. First detect the patient's primary spoken language across the audio and set `conversation_patient_language` "
+        "(e.g., `'mr'` for Marathi, `'hi'` for Hindi/Hinglish, `'gu'` for Gujarati, `'ta'` for Tamil, or `'en'` if the whole conversation is English-only).\n"
+        "2. For EVERY speaker turn in `segments` (both `Clinician` and `Patient`/`Companion`), populate ALL of:\n"
+        "   - `english_text`: clean, accurate clinical English for the Doctor Box (verbatim English if spoken in English, or translated into natural clinical English if spoken in another language).\n"
+        "   - `native_text`: patient-readable text in `conversation_patient_language` for the Patient Box:\n"
+        "       * If the Patient/Companion spoke in a non-English language (e.g., Marathi/Hindi), write their exact spoken native script verbatim here.\n"
+        "       * CRITICAL BIDIRECTIONAL RULE: When `conversation_patient_language` is non-English (e.g., `'mr'` or `'hi'`) AND the **Clinician/Doctor speaks English**, TRANSLATE the Clinician's English question/sentence into natural, polite `conversation_patient_language` (e.g., Devanagari Marathi/Hindi) inside `native_text` so the patient can read BOTH their own words and the doctor's questions in their native language!\n"
+        "       * If `conversation_patient_language` is `'en'` (English-only conversation), set `native_text` identical to `english_text`.\n"
+        "   - `text`: mirror `english_text`.\n"
+        "   - `detected_language`: `conversation_patient_language`.\n"
+        "3. Populate `english_transcript` with `[Role] english_text` lines, `native_transcript` with `[Role] native_text` lines, and `transcript` matching `english_transcript`.\n"
         "Diarization & clinical role assignment rules:\n"
-        "- Split speaker turns cleanly with timestamps (`start`, `end` in seconds) and sequential `speaker_id` labels "
-        "(`SPEAKER_00`, `SPEAKER_01`, `SPEAKER_02`, ...).\n"
-        "- Assign `role` strictly as 'Clinician', 'Patient', or 'Companion'.\n"
-        "- In a 2-speaker conversation, assign roles strictly as 'Clinician' and 'Patient' (NEVER 'Companion'). "
-        "Use 'Companion' only when 3 or more distinct speakers exist and the extra speaker is a caregiver/relative.\n"
-        "- Tag clinical intake or screening questions asking about symptoms, pain location, onset, or fever across "
-        "English, Hindi, Marathi, or Hinglish as 'Clinician'.\n"
-        "- Tag symptom/history reports as 'Patient'.\n"
-        "- Report `language` as one of `'en'`, `'hi'`, `'mr'`, or `'hinglish'` matching the audio.\n"
+        "- Split speaker turns cleanly with timestamps (`start`, `end` in seconds) and sequential `speaker_id` labels (`SPEAKER_00`, `SPEAKER_01`, ...).\n"
+        "- Assign `role` strictly as 'Clinician', 'Patient', or 'Companion'. In 2-speaker conversations assign strictly 'Clinician' and 'Patient' (NEVER 'Companion').\n"
+        "- Tag clinical intake/screening questions asking about symptoms, pain, onset, or fever (in any language) as 'Clinician'; symptom/history statements as 'Patient'.\n"
         f"- {silence_rule}\n"
         "Return strictly valid JSON matching the schema."
     )
@@ -283,9 +337,11 @@ def transcribe_multilingual_voice_with_gemini(
     prompt_text = (
         f"Intake clinician on duty: {staff_name}. "
         f"Requested language='{language}', task='{task}'. "
-        "Transcribe/diarize strictly what is audible in this audio clip."
+        "Detect `conversation_patient_language`, diarize speaker turns, and in a single pass fill both `english_text` (Doctor view) "
+        "and `native_text` in `conversation_patient_language` (Patient view, translating Clinician English turns into the patient's native language)."
     )
 
+    clean_mime = _normalize_audio_mime(mime_type)
     if len(audio_bytes) > INLINE_BYTES_THRESHOLD:
         import tempfile
 
@@ -294,20 +350,22 @@ def transcribe_multilingual_voice_with_gemini(
         try:
             tmp.write(audio_bytes)
             tmp.close()
-            return generate_structured_from_file(
+            raw_out = generate_structured_from_file(
                 system_instruction=system_instruction,
                 prompt_text=prompt_text,
                 file_path=Path(tmp.name),
                 mime_type=clean_mime,
                 schema_cls=GeminiVoiceDiarizationOutput,
             )
+            return _finalize_gemini_voice_output(raw_out, language)
         finally:
             Path(tmp.name).unlink(missing_ok=True)
 
-    return generate_structured_inline(
+    raw_out = generate_structured_inline(
         system_instruction=system_instruction,
         prompt_text=prompt_text,
         schema_cls=GeminiVoiceDiarizationOutput,
         media_bytes=audio_bytes,
         mime_type=clean_mime,
     )
+    return _finalize_gemini_voice_output(raw_out, language)

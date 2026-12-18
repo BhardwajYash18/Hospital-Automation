@@ -2,7 +2,6 @@ import { Loader2, Mic, MicOff, Radio, Square } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { transcribeLiveVoice } from "../api/hospiqApi";
 import type {
-  SpeakerRole,
   SpeakerSegment,
   VoiceLanguage,
   VoiceTask,
@@ -33,6 +32,8 @@ interface LiveVoiceRecorderProps {
   onTextChange: (nextText: string) => void;
   segments?: SpeakerSegment[];
   onSegmentsChange?: (nextSegments: SpeakerSegment[]) => void;
+  onDetectedLanguage?: (lang: string) => void;
+  onListeningStateChange?: (active: boolean) => void;
   onListeningStop?: (finalText: string) => void;
   onEngineUsed?: (engine: string) => void;
   voiceLanguage?: VoiceLanguage;
@@ -93,27 +94,28 @@ function selectActiveTailSegments(
 function dedupeSegments(segs: SpeakerSegment[]): SpeakerSegment[] {
   const out: SpeakerSegment[] = [];
   for (const seg of segs) {
-    const cleanText = seg.text.trim();
+    const english = (seg.english_text ?? seg.text ?? seg.native_text ?? "").trim();
+    const native = (seg.native_text ?? seg.text ?? seg.english_text ?? "").trim();
+    const cleanText = english || native;
     if (!cleanText) continue;
     const prev = out[out.length - 1];
+    const prevText = (prev?.english_text ?? prev?.text ?? "").trim().toLowerCase();
     if (
       prev &&
       Math.abs(prev.start - seg.start) <= 0.25 &&
-      prev.text.trim().toLowerCase() === cleanText.toLowerCase()
+      prevText === cleanText.toLowerCase()
     ) {
       continue;
     }
-    out.push({ ...seg, text: cleanText });
+    out.push({
+      ...seg,
+      text: english || native,
+      english_text: english || native,
+      native_text: native || english,
+    });
   }
   return out;
 }
-
-const ROLE_ORDER: SpeakerRole[] = ["Clinician", "Patient", "Companion"];
-const ROLE_BADGE_STYLE: Record<SpeakerRole, string> = {
-  Clinician: "border-blue-300 bg-blue-50 text-blue-900 hover:bg-blue-100",
-  Patient: "border-black bg-black text-white hover:bg-neutral-800",
-  Companion: "border-neutral-400 bg-white text-black hover:bg-neutral-100",
-};
 
 function formatTimer(totalSeconds: number): string {
   const mins = Math.floor(totalSeconds / 60);
@@ -121,16 +123,13 @@ function formatTimer(totalSeconds: number): string {
   return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 }
 
-function formatSegSec(sec: number): string {
-  const mins = Math.floor(sec / 60);
-  const rem = (sec % 60).toFixed(1).padStart(4, "0");
-  return `${String(mins).padStart(2, "0")}:${rem}`;
-}
-
 function formatSegmentsToTranscript(segs: SpeakerSegment[]): string {
   return segs
-    .filter((s) => s.text.trim().length > 0)
-    .map((s) => `[${s.role}] ${s.text.trim()}`)
+    .map((s) => {
+      const english = (s.english_text ?? s.text ?? s.native_text ?? "").trim();
+      return english ? `[${s.role}] ${english}` : "";
+    })
+    .filter(Boolean)
     .join("\n");
 }
 
@@ -207,8 +206,10 @@ function encodeWav16kMono(chunks: Float32Array[], sourceSampleRate: number): Blo
 export default function LiveVoiceRecorder({
   currentText: _currentText,
   onTextChange,
-  segments: controlledSegments,
+  segments: _controlledSegments,
   onSegmentsChange,
+  onDetectedLanguage,
+  onListeningStateChange,
   onListeningStop,
   onEngineUsed,
   voiceLanguage,
@@ -240,9 +241,6 @@ export default function LiveVoiceRecorder({
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [levels, setLevels] = useState<number[]>(() => Array(BAR_COUNT).fill(8));
   const [errorMessage, setErrorMessage] = useState("");
-  const [localSegments, setLocalSegments] = useState<SpeakerSegment[]>([]);
-
-  const activeSegments = controlledSegments ?? localSegments;
 
   const isMountedRef = useRef(true);
   const isStartingRef = useRef(false);
@@ -311,7 +309,6 @@ export default function LiveVoiceRecorder({
 
   const commitSegments = useCallback(
     (next: SpeakerSegment[]) => {
-      setLocalSegments(next);
       onSegmentsChange?.(next);
       const formatted = formatSegmentsToTranscript(next);
       latestFullTextRef.current = formatted;
@@ -320,24 +317,9 @@ export default function LiveVoiceRecorder({
     [onSegmentsChange, onTextChange]
   );
 
-  const cycleSegmentRole = (index: number) => {
-    if (isListening || isTranscribing) return;
-    const next = activeSegments.map((seg, idx) => {
-      if (idx !== index) return seg;
-      const curPos = ROLE_ORDER.indexOf(seg.role);
-      const nextRole = ROLE_ORDER[(curPos + 1) % ROLE_ORDER.length];
-      return { ...seg, role: nextRole };
-    });
-    commitSegments(next);
-  };
-
-  const updateSegmentText = (index: number, nextText: string) => {
-    if (isListening || isTranscribing) return;
-    const next = activeSegments.map((seg, idx) =>
-      idx === index ? { ...seg, text: nextText } : seg
-    );
-    commitSegments(next);
-  };
+  useEffect(() => {
+    onListeningStateChange?.(isListening || isTranscribing);
+  }, [isListening, isTranscribing, onListeningStateChange]);
 
   const sendPartialChunk = useCallback(async () => {
     if (!isMountedRef.current || isChunkInFlightRef.current) return;
@@ -372,6 +354,10 @@ export default function LiveVoiceRecorder({
       if (res.engine && onEngineUsed) {
         onEngineUsed(res.engine);
       }
+      const detLang = res.conversation_patient_language || res.language;
+      if (detLang && onDetectedLanguage) {
+        onDetectedLanguage(detLang);
+      }
 
       if (res.engine === "offline-mock") {
         setErrorMessage(
@@ -403,7 +389,6 @@ export default function LiveVoiceRecorder({
         const nextSession = dedupeSegments([...locked, ...activeTail]);
         sessionSegmentsRef.current = nextSession;
         const mergedSegs = dedupeSegments([...baseSegmentsRef.current, ...nextSession]);
-        setLocalSegments(mergedSegs);
         onSegmentsChange?.(mergedSegs);
         const formatted = formatSegmentsToTranscript(mergedSegs);
         latestFullTextRef.current = formatted;
@@ -434,6 +419,7 @@ export default function LiveVoiceRecorder({
   }, [
     activeMode.language,
     activeMode.task,
+    onDetectedLanguage,
     onEngineUsed,
     onSegmentsChange,
     onTextChange,
@@ -457,8 +443,8 @@ export default function LiveVoiceRecorder({
     sessionSegmentsRef.current = [];
     totalCapturedSamplesRef.current = 0;
     latestFullTextRef.current = "";
-    setLocalSegments([]);
     onSegmentsChange?.([]);
+    onDetectedLanguage?.(activeMode.language === "auto" ? "auto" : activeMode.language);
     onTextChange("");
     setElapsedSeconds(0);
 
@@ -576,6 +562,10 @@ export default function LiveVoiceRecorder({
         if (res.engine && onEngineUsed && isMountedRef.current) {
           onEngineUsed(res.engine);
         }
+        const detLang = res.conversation_patient_language || res.language;
+        if (detLang && onDetectedLanguage && isMountedRef.current) {
+          onDetectedLanguage(detLang);
+        }
         if (res.engine === "offline-mock") {
           if (isMountedRef.current) {
             setErrorMessage(
@@ -628,14 +618,13 @@ export default function LiveVoiceRecorder({
     activeMode.language,
     activeMode.task,
     commitSegments,
+    onDetectedLanguage,
     onEngineUsed,
     onListeningStop,
     onTextChange,
     staffName,
     stopAllHardware,
   ]);
-
-  const turnsLocked = disabled || isListening || isTranscribing;
 
   return (
     <div className="rounded-xl border border-neutral-300 bg-white p-3.5 space-y-2.5">
@@ -752,60 +741,10 @@ export default function LiveVoiceRecorder({
               </span>
             </>
           ) : (
-            "Loads into editable box below — requires staff Verify & Analyze."
+            "Updates Doctor & Patient views on the right for HITL verification."
           )}
         </span>
       </div>
-
-      {activeSegments.length > 0 && (
-        <div className="space-y-2 border-t border-neutral-200 pt-2.5">
-          <div className="flex items-center justify-between text-[11px] font-semibold text-neutral-700">
-            <span>
-              {isListening
-                ? "Live Speaker Turns (unlocks for editing on Stop)"
-                : "Diarized Speaker Turns (click role badge to reassign)"}
-            </span>
-            <span className="font-mono tabular-nums text-neutral-600">
-              {activeSegments.length} {activeSegments.length === 1 ? "turn" : "turns"}
-            </span>
-          </div>
-          <div className="max-h-52 space-y-2 overflow-y-auto pr-0.5">
-            {activeSegments.map((seg, idx) => (
-              <div
-                key={`${seg.speaker_id}-${seg.start}-${idx}`}
-                className="rounded-lg border border-neutral-300 bg-neutral-50 p-2 space-y-1.5"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    disabled={turnsLocked}
-                    onClick={() => cycleSegmentRole(idx)}
-                    title={
-                      isListening
-                        ? "Role badge unlocks when recording stops"
-                        : "Click to cycle role: Clinician / Patient / Companion"
-                    }
-                    className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold transition disabled:opacity-65 ${ROLE_BADGE_STYLE[seg.role]}`}
-                  >
-                    {seg.role}
-                  </button>
-                  <span className="font-mono text-[11px] tabular-nums text-neutral-600">
-                    {formatSegSec(seg.start)} - {formatSegSec(seg.end)} · {seg.speaker_id}
-                  </span>
-                </div>
-                <input
-                  type="text"
-                  disabled={turnsLocked}
-                  value={seg.text}
-                  onChange={(e) => updateSegmentText(idx, e.target.value)}
-                  aria-label={`${seg.role} turn text`}
-                  className="w-full rounded border border-neutral-300 bg-white px-2.5 py-1 text-xs text-black focus:border-blue-700 focus:outline-none disabled:bg-neutral-100 disabled:text-neutral-700"
-                />
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
     </div>
   );
 }

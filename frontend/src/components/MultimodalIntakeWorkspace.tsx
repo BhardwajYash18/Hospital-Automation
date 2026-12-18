@@ -46,6 +46,7 @@ import {
   generateSyntheticInjuryImage,
   generateSyntheticWavSample,
 } from "../utils/demoSampleGenerators";
+import DualTranscriptPanel from "./DualTranscriptPanel";
 import LiveVoiceRecorder from "./LiveVoiceRecorder";
 import MediaDropzone from "./MediaDropzone";
 import { VisualSeverityBadge } from "./SeverityBadge";
@@ -248,6 +249,8 @@ export default function MultimodalIntakeWorkspace({
   const [voiceFile, setVoiceFile] = useState<File | null>(null);
   const [voiceTranscript, setVoiceTranscript] = useState("");
   const [voiceSegments, setVoiceSegments] = useState<SpeakerSegment[]>([]);
+  const [voiceDetectedLang, setVoiceDetectedLang] = useState<string>("auto");
+  const [voiceRecordingBusy, setVoiceRecordingBusy] = useState(false);
   const [voiceVerified, setVoiceVerified] = useState(false);
   const [voiceLoading, setVoiceLoading] = useState(false);
   const [voiceLanguage, setVoiceLanguage] = useState<VoiceLanguage>("auto");
@@ -375,8 +378,9 @@ export default function MultimodalIntakeWorkspace({
         language: voiceLanguage,
         task: voiceTask,
       });
-      setVoiceTranscript(res.transcript);
+      setVoiceTranscript(res.english_transcript || res.transcript);
       setVoiceSegments(res.segments || []);
+      setVoiceDetectedLang(res.conversation_patient_language || res.language || voiceLanguage);
       setVoiceVerified(false);
     } catch (err) {
       setError(
@@ -1458,6 +1462,8 @@ export default function MultimodalIntakeWorkspace({
                 setVoiceSegments(nextSegs);
                 setVoiceVerified(false);
               }}
+              onDetectedLanguage={(lang) => setVoiceDetectedLang(lang)}
+              onListeningStateChange={(active) => setVoiceRecordingBusy(active)}
               voiceLanguage={voiceLanguage}
               voiceTask={voiceTask}
               onLanguageModeChange={(lang, task) => {
@@ -1481,63 +1487,49 @@ export default function MultimodalIntakeWorkspace({
             />
           </div>
 
-          <div className="space-y-4 rounded-xl border border-neutral-300 bg-white p-5 lg:col-span-7">
-            <div>
-              <h3 className="text-sm font-bold text-black">
-                Editable Verification Transcript (HITL Gate)
-              </h3>
-              <p className="text-xs text-neutral-600">
-                Correct transcription errors before sending to the clinical triage engine.
-              </p>
-            </div>
-
+          <div className="space-y-4 lg:col-span-7">
             {voiceLoading ? (
-              <LoadingPanel message="Transcribing audio with local Whisper / Gemini STT..." />
+              <LoadingPanel message="Transcribing and translating audio via Gemini / Whisper..." />
             ) : (
-              <>
-                <textarea
-                  rows={6}
-                  value={voiceTranscript}
-                  onChange={(event) => {
-                    setVoiceTranscript(event.target.value);
-                    setVoiceVerified(false);
-                  }}
-                  placeholder="Speak using the mic, upload audio, or type observed intake symptoms here..."
-                  className="w-full rounded-xl border border-neutral-300 px-3.5 py-2.5 text-sm text-black focus:border-blue-700 focus:outline-none"
-                />
+              <DualTranscriptPanel
+                englishTranscript={voiceTranscript}
+                onEnglishTranscriptChange={(next) => {
+                  setVoiceTranscript(next);
+                  setVoiceVerified(false);
+                }}
+                segments={voiceSegments}
+                onSegmentsChange={(nextSegs) => {
+                  setVoiceSegments(nextSegs);
+                  setVoiceVerified(false);
+                }}
+                detectedLanguage={voiceDetectedLang}
+                disabled={voiceRecordingBusy || voiceLoading}
+                doctorActions={
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <button
+                      type="button"
+                      disabled={!voiceTranscript.trim() || voiceVerified}
+                      onClick={() => setVoiceVerified(true)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-400 bg-white px-3.5 py-2 text-xs font-semibold text-black hover:bg-neutral-100 disabled:opacity-40"
+                    >
+                      <ShieldCheck className="h-4 w-4 text-blue-700" />
+                      {voiceVerified
+                        ? "Transcript Verified"
+                        : "Lock Verified Text (Add Image/Video)"}
+                    </button>
 
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <button
-                    type="button"
-                    disabled={
-                      !voiceTranscript.trim() || voiceVerified
-                    }
-                    onClick={() => setVoiceVerified(true)}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-neutral-400 bg-white px-3.5 py-2 text-xs font-semibold text-black hover:bg-neutral-100 disabled:opacity-40"
-                  >
-                    <ShieldCheck className="h-4 w-4 text-blue-700" />
-                    {voiceVerified
-                      ? "Transcript Verified"
-                      : "Lock Verified Text (Add Image/Video)"}
-                  </button>
-
-                  <button
-                    type="button"
-                    disabled={
-                      !voiceTranscript.trim() || synthesizing
-                    }
-                    onClick={() =>
-                      void runTriageSynthesis(true)
-                    }
-                    className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
-                  >
-                    <Activity className="h-4 w-4" />
-                    {synthesizing
-                      ? "Synthesizing..."
-                      : "Verify & Analyze"}
-                  </button>
-                </div>
-              </>
+                    <button
+                      type="button"
+                      disabled={!voiceTranscript.trim() || synthesizing}
+                      onClick={() => void runTriageSynthesis(true)}
+                      className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-50"
+                    >
+                      <Activity className="h-4 w-4" />
+                      {synthesizing ? "Synthesizing..." : "Verify & Analyze"}
+                    </button>
+                  </div>
+                }
+              />
             )}
           </div>
         </div>

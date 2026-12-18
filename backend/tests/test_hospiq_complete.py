@@ -301,7 +301,10 @@ class TestHospiqComplete(unittest.TestCase):
         from fastapi.testclient import TestClient
         from main import app
         from schemas import SpeakerSegment
-        from services.gemini_service import GeminiVoiceDiarizationOutput
+        from services.gemini_service import (
+            GeminiVoiceDiarizationOutput,
+            _finalize_gemini_voice_output,
+        )
 
         buf = io.BytesIO()
         with wave.open(buf, "wb") as wf:
@@ -314,13 +317,31 @@ class TestHospiqComplete(unittest.TestCase):
         tok_n, _ = self._login("nurse.patel", "NURSE")
         hdrs = {"Authorization": f"Bearer {tok_n}"}
 
-        fake_hi = GeminiVoiceDiarizationOutput(
-            language="hi",
-            transcript="[Clinician] आपको क्या समस्या है?\n[Patient] मुझे सीने में तेज दर्द हो रहा है।",
-            segments=[
-                SpeakerSegment(start=0.0, end=1.0, speaker_id="SPEAKER_00", role="Clinician", text="आपको क्या समस्या है?"),
-                SpeakerSegment(start=1.1, end=2.2, speaker_id="SPEAKER_01", role="Patient", text="मुझे सीने में तेज दर्द हो रहा है।"),
-            ],
+        fake_hi = _finalize_gemini_voice_output(
+            GeminiVoiceDiarizationOutput(
+                language="hi",
+                segments=[
+                    SpeakerSegment(
+                        start=0.0,
+                        end=1.0,
+                        speaker_id="SPEAKER_00",
+                        role="Clinician",
+                        native_text="आपको क्या समस्या है?",
+                        english_text="What problem are you experiencing?",
+                        detected_language="hi",
+                    ),
+                    SpeakerSegment(
+                        start=1.1,
+                        end=2.2,
+                        speaker_id="SPEAKER_01",
+                        role="Patient",
+                        native_text="मुझे सीने में तेज दर्द हो रहा है।",
+                        english_text="I have been having severe chest pain.",
+                        detected_language="hi",
+                    ),
+                ],
+            ),
+            "hi",
         )
 
         with TestClient(app) as client:
@@ -329,7 +350,7 @@ class TestHospiqComplete(unittest.TestCase):
                  patch("routers.voice.requests.post") as mock_whisper, \
                  patch("routers.voice.transcribe_multilingual_voice_with_gemini", return_value=fake_hi) as mock_gem:
 
-                # Non-English (hi) skips Whisper LoRA proxy and routes to Gemini
+                # Non-English (hi) skips Whisper LoRA proxy and returns dual native+english fields
                 r_hi = client.post(
                     "/api/v1/voice",
                     headers=hdrs,
@@ -340,6 +361,11 @@ class TestHospiqComplete(unittest.TestCase):
                 j_hi = r_hi.json()
                 self.assertEqual(j_hi["language"], "hi")
                 self.assertEqual(len(j_hi["segments"]), 2)
+                self.assertEqual(j_hi["segments"][0]["native_text"], "आपको क्या समस्या है?")
+                self.assertEqual(j_hi["segments"][0]["english_text"], "What problem are you experiencing?")
+                self.assertEqual(j_hi["segments"][0]["detected_language"], "hi")
+                self.assertIn("[Patient] I have been having severe chest pain.", j_hi["english_transcript"])
+                self.assertIn("[Patient] मुझे सीने में तेज दर्द हो रहा है।", j_hi["native_transcript"])
                 mock_whisper.assert_not_called()
                 mock_gem.assert_called_once()
 
@@ -398,6 +424,51 @@ class TestHospiqComplete(unittest.TestCase):
                 )
                 self.assertEqual(r_err.status_code, 502)
                 self.assertIn("Quota exceeded", r_err.text)
+
+            # Bidirectional: Clinician English turn also gets translated into patient's detected Marathi language
+            fake_mr = _finalize_gemini_voice_output(
+                GeminiVoiceDiarizationOutput(
+                    language="mr",
+                    conversation_patient_language="mr",
+                    segments=[
+                        SpeakerSegment(
+                            start=0.0,
+                            end=1.8,
+                            speaker_id="SPEAKER_00",
+                            role="Clinician",
+                            native_text="आज तुम्ही रुग्णालयात कशासाठी आला आहात?",
+                            english_text="What brings you to the hospital today?",
+                            detected_language="mr",
+                        ),
+                        SpeakerSegment(
+                            start=2.0,
+                            end=4.2,
+                            speaker_id="SPEAKER_01",
+                            role="Patient",
+                            native_text="मला छातीत दुखत आहे आणि चक्कर येत आहे.",
+                            english_text="I have chest pain and dizziness.",
+                            detected_language="mr",
+                        ),
+                    ],
+                ),
+                "auto",
+            )
+            with patch("routers.voice.settings.gemini_api_key", "AIza-test-key"), \
+                 patch("routers.voice.transcribe_multilingual_voice_with_gemini", return_value=fake_mr):
+                r_mr = client.post(
+                    "/api/v1/voice",
+                    headers=hdrs,
+                    files={"audio_file": ("bidir_mr.wav", wav_bytes, "audio/wav")},
+                    data={"staff_name": "Nurse R. Patel", "language": "auto", "task": "transcribe"},
+                )
+                self.assertEqual(r_mr.status_code, 200, r_mr.text)
+                j_mr = r_mr.json()
+                self.assertEqual(j_mr["conversation_patient_language"], "mr")
+                self.assertEqual(j_mr["segments"][0]["role"], "Clinician")
+                self.assertEqual(j_mr["segments"][0]["english_text"], "What brings you to the hospital today?")
+                self.assertEqual(j_mr["segments"][0]["native_text"], "आज तुम्ही रुग्णालयात कशासाठी आला आहात?")
+                self.assertIn("[Clinician] आज तुम्ही रुग्णालयात कशासाठी आला आहात?", j_mr["native_transcript"])
+                self.assertIn("[Clinician] What brings you to the hospital today?", j_mr["english_transcript"])
 
 
 if __name__ == "__main__":

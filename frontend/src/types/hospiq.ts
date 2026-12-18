@@ -29,10 +29,16 @@ export interface SpeakerSegment {
   speaker_id: string;
   role: SpeakerRole;
   text: string;
+  native_text?: string;
+  english_text?: string;
+  detected_language?: string | null;
 }
 
 export interface VoiceTranscribeResponse {
   transcript: string;
+  english_transcript?: string;
+  native_transcript?: string;
+  conversation_patient_language?: string | null;
   segments?: SpeakerSegment[];
   duration_sec: number;
   language?: string;

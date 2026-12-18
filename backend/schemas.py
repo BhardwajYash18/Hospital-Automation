@@ -39,11 +39,17 @@ class SpeakerSegment(BaseModel):
     end: float = Field(ge=0.0)
     speaker_id: str = "SPEAKER_00"
     role: SpeakerRole = "Patient"
-    text: str
+    text: str = ""
+    native_text: str = ""
+    english_text: str = ""
+    detected_language: str | None = None
 
 
 class VoiceTranscribeResponse(BaseModel):
     transcript: str
+    english_transcript: str = ""
+    native_transcript: str = ""
+    conversation_patient_language: str | None = None
     segments: list[SpeakerSegment] = Field(default_factory=list)
     duration_sec: float = 0.0
     language: str = "auto"

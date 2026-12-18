@@ -32,8 +32,44 @@ _VALID_LANGUAGES = {"auto", "en", "hi", "mr"}
 _VALID_TASKS = {"transcribe", "translate"}
 
 
-def _format_segments(segments: list[SpeakerSegment]) -> str:
-    return "\n".join(f"[{seg.role}] {seg.text.strip()}" for seg in segments if seg.text.strip())
+def _format_segments(segments: list[SpeakerSegment], mode: str = "english") -> str:
+    lines: list[str] = []
+    for seg in segments:
+        body = (
+            (seg.english_text or seg.text or seg.native_text)
+            if mode == "english"
+            else (seg.native_text or seg.text or seg.english_text)
+        ).strip()
+        if body:
+            lines.append(f"[{seg.role}] {body}")
+    return "\n".join(lines)
+
+
+def _normalize_segments_dual(
+    segments: list[SpeakerSegment], default_lang: str = "en"
+) -> list[SpeakerSegment]:
+    lang = default_lang if default_lang != "auto" else "en"
+    out: list[SpeakerSegment] = []
+    for seg in segments:
+        native = (seg.native_text or seg.text or seg.english_text).strip()
+        english = (seg.english_text or seg.text or seg.native_text).strip()
+        if not native and not english:
+            continue
+        native = native or english
+        english = english or native
+        out.append(
+            SpeakerSegment(
+                start=seg.start,
+                end=seg.end,
+                speaker_id=seg.speaker_id,
+                role=seg.role,
+                text=english,
+                native_text=native,
+                english_text=english,
+                detected_language=seg.detected_language or lang,
+            )
+        )
+    return out
 
 
 def _probe_wav_duration(path: Path) -> float:
@@ -120,7 +156,10 @@ def _offline_voice_mock(filename: str, duration_sec: float = 0.0) -> tuple[str, 
             ),
         ]
 
-    return _format_segments(segments), segments
+    raw_eng = _format_segments(segments, mode="english")
+    raw_nat = _format_segments(segments, mode="native")
+    norm = _normalize_segments_dual(segments, "en")
+    return raw_eng or raw_nat, norm
 
 
 @router.post("", response_model=VoiceTranscribeResponse)
@@ -192,13 +231,17 @@ def transcribe_voice_intake(
                 if resp.ok:
                     payload = resp.json()
                     raw_segs = payload.get("segments") or []
-                    segments = [SpeakerSegment.model_validate(s) for s in raw_segs]
-                    text = str(payload.get("transcript", "")).strip()
-                    if segments and not text:
-                        text = _format_segments(segments)
-                    if text or partial:
+                    segments = _normalize_segments_dual(
+                        [SpeakerSegment.model_validate(s) for s in raw_segs], "en"
+                    )
+                    eng_text = _format_segments(segments, mode="english") if segments else str(payload.get("transcript", "")).strip()
+                    nat_text = _format_segments(segments, mode="native") if segments else eng_text
+                    if eng_text or partial:
                         return VoiceTranscribeResponse(
-                            transcript=text,
+                            transcript=eng_text,
+                            english_transcript=eng_text,
+                            native_transcript=nat_text,
+                            conversation_patient_language="en",
                             segments=segments,
                             duration_sec=duration_sec,
                             language="en",
@@ -211,7 +254,7 @@ def transcribe_voice_intake(
 
         is_live_capture = (upload.filename or "").startswith("live_")
 
-        # 2. Multilingual / Translation / Fallback: Gemini Audio API with strict JSON schema
+        # 2. Multilingual / Translation / Fallback: single-pass Gemini Audio API
         if settings.is_gemini_configured:
             try:
                 output = transcribe_multilingual_voice_with_gemini(
@@ -222,24 +265,40 @@ def transcribe_voice_intake(
                     task=task_norm,
                     partial=partial,
                 )
-                segments = output.segments
-                transcript = _format_segments(segments) if segments else output.transcript.strip()
-                if transcript and not segments:
+                detected_lang = (
+                    output.conversation_patient_language
+                    or output.language
+                    or (lang_norm if lang_norm != "auto" else "en")
+                )
+                segments = _normalize_segments_dual(output.segments, detected_lang)
+                eng_text = _format_segments(segments, mode="english") if segments else (output.english_transcript or output.transcript).strip()
+                nat_text = _format_segments(segments, mode="native") if segments else (output.native_transcript or eng_text).strip()
+                if (eng_text or nat_text) and not segments:
+                    eng_val = eng_text or nat_text
+                    nat_val = nat_text or eng_text
                     segments = [
                         SpeakerSegment(
                             start=0.0,
                             end=max(duration_sec, 0.1),
                             speaker_id="SPEAKER_00",
                             role="Patient",
-                            text=transcript,
+                            text=eng_val,
+                            native_text=nat_val,
+                            english_text=eng_val,
+                            detected_language=detected_lang,
                         )
                     ]
-                if transcript or partial:
+                    eng_text = _format_segments(segments, mode="english")
+                    nat_text = _format_segments(segments, mode="native")
+                if eng_text or partial:
                     return VoiceTranscribeResponse(
-                        transcript=transcript,
+                        transcript=eng_text,
+                        english_transcript=eng_text,
+                        native_transcript=nat_text,
+                        conversation_patient_language=detected_lang,
                         segments=segments,
                         duration_sec=duration_sec,
-                        language=output.language or lang_norm,
+                        language=detected_lang,
                         engine=settings.gemini_model,
                         partial=partial,
                         status="PENDING_VERIFICATION",
@@ -271,6 +330,9 @@ def transcribe_voice_intake(
         )
         return VoiceTranscribeResponse(
             transcript=mock_transcript,
+            english_transcript=mock_transcript,
+            native_transcript=mock_transcript,
+            conversation_patient_language="en" if task_norm == "translate" or lang_norm == "auto" else lang_norm,
             segments=mock_segments,
             duration_sec=duration_sec,
             language="en" if task_norm == "translate" or lang_norm == "auto" else lang_norm,
